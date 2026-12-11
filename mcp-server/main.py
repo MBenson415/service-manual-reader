@@ -12,7 +12,8 @@ Tools:
   - get_parts_list: Retrieve extracted parts list tables for a board assembly
   - get_schematic: Get schematic images + parts list (with optional zoom/enhance/auto-rotate)
   - locate_component: Pinpoint a designator on schematics and return zoomed upright crops (zero API cost)
-  - analyze_schematic: Use Claude vision to interpret a schematic image
+  - ic_pinout: IC pin connections + reference voltage/waveform table crops by designator or part number
+  - analyze_schematic: Use Claude vision to interpret a schematic page or foldout spread
   - cross_check_schematic: Compare schematic vs parts list with local OCR + targeted vision crops
   - generate_netlist: Trace connections on a schematic and produce a validated SPICE netlist
 """
@@ -560,44 +561,88 @@ def extract_manual(pdf_path: str, run_ocr: bool = True, vision_sections: bool = 
         return "Error: Extraction timed out after 10 minutes."
 
 
+def _slugify_name(text: str) -> str:
+    """Same slug rule convert.py uses for output folder names."""
+    text = text.lower().strip()
+    text = re.sub(r"[^\w\s-]", "", text)
+    text = re.sub(r"[\s_]+", "-", text)
+    text = re.sub(r"-+", "-", text)
+    return text.strip("-")[:80]
+
+
+def _manual_freshness(manual_dir: Path, manifest: dict | None) -> str:
+    """Return '' for a current extraction, else a short reason to re-extract."""
+    if manifest is None:
+        return "no _manifest.json"
+    if "ocr_backend" not in manifest.get("stats", {}):
+        return "pre-OCR extraction"
+    if not any(manual_dir.glob("*.text.json")):
+        return "no word sidecars"
+    return ""
+
+
 @mcp.tool()
 def list_manuals() -> str:
-    """List all extracted service manuals in the Schematics directory.
+    """List extracted service manuals, downloaded PDFs awaiting extraction, and stale extractions.
 
-    Shows manual names, page/board/OCR metadata when available, and their _index.md paths.
+    Extracted manuals show page/board/OCR metadata and their _index.md paths. Manuals
+    extracted before local OCR and word sidecars are flagged "re-extract recommended",
+    since search_manual and locate_component depend on those sidecars. Download folders
+    (one per <Brand Model>) are listed separately, and a PDF whose extraction already
+    exists is not reported as pending.
     """
     if not MANUALS_DIR.exists():
         return "No manuals directory found. Extract a manual first."
 
-    extracted = []
-    pdf_only = []
-    for d in sorted(MANUALS_DIR.iterdir()):
-        if not d.is_dir() or d.name.startswith("."):
+    current: list[str] = []
+    stale: list[str] = []
+    extracted_slugs: set[str] = set()
+    download_dirs: list[Path] = []
+    for d in sorted(MANUALS_DIR.iterdir(), key=lambda p: p.name.lower()):
+        if not d.is_dir() or d.name.startswith((".", "_")):
             continue
         index = d / "_index.md"
         if index.exists():
+            extracted_slugs.add(d.name.lower())
             manifest = _load_manifest(d)
             if manifest:
                 stats = manifest.get("stats", {})
                 boards = len(manifest.get("assemblies", {}))
-                ocr_tag = stats.get("ocr_backend") or "none"
-                extracted.append("- {} ({} pages, {} boards, ocr={}) → {}".format(
-                    d.name, stats.get("total", "?"), boards, ocr_tag, index,
-                ))
+                line = "- {} ({} pages, {} boards, ocr={}) → {}".format(
+                    d.name, stats.get("total", "?"), boards, stats.get("ocr_backend") or "none", index,
+                )
             else:
-                extracted.append("- {} → {}".format(d.name, index))
-        elif any(d.glob("*.pdf")):
-            pdfs = [p.name for p in sorted(d.glob("*.pdf"))]
-            pdf_only.append("- {}/ ({})".format(d.name, ", ".join(pdfs)))
+                line = "- {} → {}".format(d.name, index)
+            reason = _manual_freshness(d, manifest)
+            (stale if reason else current).append(line + ("  [re-extract recommended: {}]".format(reason) if reason else ""))
+        else:
+            download_dirs.append(d)
 
-    if not extracted and not pdf_only:
+    pending: list[str] = []
+    downloaded: list[str] = []
+    for d in download_dirs:
+        pdfs = sorted(d.glob("*.pdf"))
+        if not pdfs:
+            continue
+        waiting = [p for p in pdfs if _slugify_name(p.stem) not in extracted_slugs]
+        if waiting:
+            pending.append("- {}/ ({})".format(d.name, ", ".join(p.name for p in waiting)))
+        else:
+            downloaded.append(d.name)
+
+    if not (current or stale or pending or downloaded):
         return "No manuals found in {}".format(MANUALS_DIR)
 
-    parts = []
-    if extracted:
-        parts.append("Extracted manuals ({}):\n{}".format(len(extracted), "\n".join(extracted)))
-    if pdf_only:
-        parts.append("\nDownloaded PDFs not yet extracted ({}):\n{}".format(len(pdf_only), "\n".join(pdf_only)))
+    parts: list[str] = []
+    if current:
+        parts.append("Extracted manuals ({}):\n{}".format(len(current), "\n".join(current)))
+    if stale:
+        parts.append("\nOlder extractions — re-extract to enable search_manual/locate_component ({}):\n{}".format(
+            len(stale), "\n".join(stale)))
+    if pending:
+        parts.append("\nDownloaded PDFs not yet extracted ({}):\n{}".format(len(pending), "\n".join(pending)))
+    if downloaded:
+        parts.append("\nDownload folders, already extracted ({}): {}".format(len(downloaded), ", ".join(downloaded)))
     return "\n".join(parts)
 
 
@@ -996,6 +1041,29 @@ def get_schematic(
     return result
 
 
+def _designator_references(manual_dir: Path, token_re: re.Pattern) -> tuple[list[str], list[str]]:
+    """Return (parts-list table rows, prose lines) in the manual's markdown that mention a designator."""
+    parts_rows: list[str] = []
+    text_refs: list[str] = []
+    seen: set[str] = set()
+    for md_file in sorted(manual_dir.glob("*.md")):
+        if md_file.name == "_index.md":
+            continue
+        for line in md_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            stripped = line.strip()
+            if not stripped or not token_re.search(stripped):
+                continue
+            if stripped.startswith(("![", "<!--", "*Page", "#")):
+                continue
+            key = re.sub(r"\s+", " ", stripped.lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            entry = "- `{}`: {}".format(md_file.name, stripped[:200])
+            (parts_rows if "|" in stripped else text_refs).append(entry)
+    return parts_rows, text_refs
+
+
 @mcp.tool()
 def locate_component(
     manual_name: str,
@@ -1062,20 +1130,18 @@ def locate_component(
                 score += float(word.get("confidence", 0.5))
                 matches.append((score, img_path, word["bbox"], word.get("source", "ocr")))
 
-    # Also pull any matching parts-list rows from extracted markdown
-    parts_rows = []
-    for md_file in sorted(manual_dir.glob("*.md")):
-        if md_file.name == "_index.md":
-            continue
-        for line in md_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if "|" in line and token_re.search(line):
-                parts_rows.append("- `{}`: {}".format(md_file.name, line.strip()))
+    # Also pull matching parts-list rows and prose mentions (adjustment tables,
+    # troubleshooting charts) from extracted markdown. Test points never appear in
+    # parts lists, so the prose mentions are what give a TP its expected value.
+    parts_rows, text_refs = _designator_references(manual_dir, token_re)
 
     if not matches:
         msg = "Designator '{}' was not found in .text.json sidecars for '{}'. ".format(target, manual_dir.name)
         msg += "Re-extract with OCR enabled or use get_schematic(..., region=...) to inspect manually."
         if parts_rows:
             msg += "\n\nMatching parts list entries:\n" + "\n".join(parts_rows[:8])
+        if text_refs:
+            msg += "\n\nManual text mentioning {}:\n".format(target) + "\n".join(text_refs[:8])
         return [TextContent(type="text", text=msg)]
 
     matches.sort(key=lambda m: -m[0])
@@ -1096,6 +1162,10 @@ def locate_component(
     if parts_rows:
         summary_lines.append("## Parts List References")
         summary_lines.extend(parts_rows[:8])
+        summary_lines.append("")
+    if text_refs:
+        summary_lines.append("## Manual Text References")
+        summary_lines.extend(text_refs[:8])
         summary_lines.append("")
     summary_lines.append("## Schematic Crops")
     for idx, (img_path, bbox, src) in enumerate(selected, 1):
@@ -1123,6 +1193,77 @@ def locate_component(
         ))
 
     return result
+
+
+@mcp.tool()
+def ic_pinout(manual_name: str, ic: str, max_crops: int = 4) -> list:
+    """Show an IC's pin connections and reference pin voltages from a service manual.
+
+    Accepts a designator (e.g. 'IC201') or a part number (e.g. 'AN6680'). Maps one to
+    the other through the parts list, then returns zoomed crops of (a) the IC on the
+    schematic, for pin-to-net connections, and (b) the manual's reference voltage /
+    waveform table for that part, where one exists — plus every text line that
+    mentions it. Uses local OCR sidecars only; no Anthropic API calls.
+
+    Args:
+        manual_name: Manual directory name (partial matches accepted).
+        ic: IC designator (IC201) or semiconductor part number (AN6680).
+        max_crops: Maximum crops to return across schematic and table pages (default 4).
+    """
+    manual_dir = _find_manual_dir(manual_name)
+    if not manual_dir:
+        return [TextContent(type="text", text="Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name))]
+    query = ic.strip().upper()
+    if not query:
+        return [TextContent(type="text", text="Error: ic cannot be empty.")]
+
+    def _tok_re(tok: str) -> re.Pattern:
+        return re.compile(r"(?<![A-Z0-9])" + re.escape(tok) + r"(?![A-Z0-9])", re.IGNORECASE)
+
+    is_designator = ocr_engine.is_valid_designator(query)
+    parts_rows, _ = _designator_references(manual_dir, _tok_re(query))
+    designators: list[str] = [query] if is_designator else []
+    part_numbers: list[str] = [] if is_designator else [query]
+    for row in parts_rows:
+        if is_designator:
+            for semi in ocr_engine.extract_semiconductors(row):
+                if semi not in part_numbers:
+                    part_numbers.append(semi)
+        else:
+            for des in ocr_engine.extract_designators_from_text(row):
+                if des.startswith(("IC", "U", "Q")) and des not in designators:
+                    designators.append(des)
+
+    lines = ["# IC pinout lookup: `{}` in `{}`".format(query, manual_dir.name)]
+    if is_designator:
+        lines.append("Part number(s) from parts list: {}".format(", ".join(part_numbers) or "not found"))
+    else:
+        lines.append("Designator(s) from parts list: {}".format(", ".join(designators) or "not found"))
+    if len(part_numbers) > 1 or len(designators) > 1:
+        lines.append("> More than one candidate: the parts-list row may be garbled by OCR. Confirm on the schematic crop.")
+
+    budget = max(1, min(8, int(max_crops)))
+    images: list = []
+    # Schematic crops: the designator shows the IC body and its pin numbers.
+    for des in designators[:2]:
+        res = locate_component(manual_dir.name, des, padding=0.18, max_crops=max(1, budget // 2))
+        images.extend(r for r in res[1:])
+    # Table crops: reference-voltage tables are headed by the part number.
+    for part in part_numbers[:2]:
+        res = locate_component(manual_dir.name, part, padding=0.25, max_crops=max(1, budget - len(images)))
+        images.extend(r for r in res[1:])
+        if len(images) >= budget:
+            break
+
+    tokens = designators + part_numbers
+    _, text_refs = _designator_references(manual_dir, re.compile("|".join(_tok_re(t).pattern for t in tokens), re.IGNORECASE)) if tokens else ([], [])
+    if text_refs:
+        lines.append("\n## Manual text mentioning {}".format(", ".join(tokens)))
+        lines.extend(text_refs[:12])
+    lines.append("\n## Crops ({}): schematic first, then reference voltage/waveform table pages".format(len(images[:budget])))
+    if not images:
+        lines.append("No crops found — re-extract the manual with OCR enabled, or use get_schematic(..., region=...).")
+    return [TextContent(type="text", text="\n".join(lines))] + images[:budget]
 
 
 # ---------------------------------------------------------------------------
@@ -1169,6 +1310,13 @@ indicate an LED; arrows pointing IN indicate a photodiode/phototransistor.
 - Never guess or fabricate details past a clipped foldout page edge — explicitly \
 state when a circuit or IC continues onto an adjacent page.
 - Reference actual component designators and values; flag genuine uncertainty."""
+
+_ANALYZE_TEST_POINTS = """
+
+6. **Test Points**: List every test point (TP#) visible, with the IC pin, \
+transistor terminal, or net it sits on and the signal it carries (e.g. "TP27 — \
+IC301 pin 4, pitch oscillator output"). Mark any TP whose connection you cannot \
+follow on this page as continuing off-page rather than guessing."""
 
 
 def _image_to_base64(
@@ -1668,7 +1816,7 @@ def analyze_schematic(
         return "Error loading image(s): {}".format(exc)
 
     # Assemble authoritative grounding context: parts list + circuit theory + OCR text
-    prompt_parts = [_ANALYZE_PROMPT]
+    prompt_parts = [_ANALYZE_PROMPT + _ANALYZE_TEST_POINTS]
     prompt_parts.append("\nIMAGE LAYOUT:\n" + "\n".join(image_notes))
     if spread_hint:
         prompt_parts.append("\n" + spread_hint)
@@ -2590,7 +2738,10 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
         prompt = _NETLIST_EXTRACTION_PROMPT.format(theory_context) + _page_text_context(sch_path)
         prompt += "\nImages show the same page: original first, enhanced second. Only trace visible wires, not expected circuit topology."
         try:
-            result = _vision_call(client, [(orig_data, orig_mime), (enh_data, enh_mime)], prompt, max_tokens=4096)
+            # Wire tracing is the hardest vision task here: use the analysis-tier model, not the triage model.
+            result = _vision_call(
+                client, [(orig_data, orig_mime), (enh_data, enh_mime)], prompt, max_tokens=4096, model=ANALYSIS_MODEL,
+            )
         except Exception as exc:
             pass_log.append("Pass 1: Vision error on {}: {}".format(sch_path.name, exc))
             _progress("Pass 1: Vision error on {}: {}".format(sch_path.name, exc))

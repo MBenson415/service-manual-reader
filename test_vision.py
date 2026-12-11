@@ -555,5 +555,131 @@ class NewMcpToolsAndValidationTests(ManualFixture):
             self.assertIn(model_id, valid_models)
 
 
+class ReextractionHygieneTests(unittest.TestCase):
+    def test_prune_moves_only_unproduced_generated_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            for name in ("_index.md", "_manifest.json", "01-new.md", "new-schematic-p001.png",
+                         "new-schematic-p001.text.json", "06-old-fragment.md", "old-p009.png",
+                         "old-p009.text.json", "my-notes.txt"):
+                (out / name).write_text("x")
+            (out / "_circuits").mkdir()
+            (out / "_circuits" / "ALL.json").write_text("{}")
+            produced = {"_index.md", "_manifest.json", "01-new.md", "new-schematic-p001.png",
+                        "new-schematic-p001.text.json"}
+            moved = convert.prune_stale_outputs(out, produced)
+            self.assertEqual(moved, ["06-old-fragment.md", "old-p009.png", "old-p009.text.json"])
+            self.assertTrue((out / "_superseded" / "06-old-fragment.md").exists())
+            self.assertFalse((out / "06-old-fragment.md").exists())
+            self.assertTrue((out / "my-notes.txt").exists())
+            self.assertTrue((out / "_circuits" / "ALL.json").exists())
+            # A later run replaces the previous _superseded contents rather than piling up
+            (out / "07-another-old.md").write_text("x")
+            self.assertEqual(convert.prune_stale_outputs(out, produced | {"my-notes.txt"}), ["07-another-old.md"])
+            self.assertEqual(sorted(f.name for f in (out / "_superseded").iterdir()), ["07-another-old.md"])
+            self.assertEqual(convert.prune_stale_outputs(out, produced), [])
+
+    def test_reextracting_a_pdf_clears_old_sections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pdf = root / "Small Manual.pdf"
+            with pymupdf.open() as document:
+                page = document.new_page(width=300, height=200)
+                page.insert_text((20, 40), "Power Amplifier Assembly (AWH-046) R101 4.7k")
+                document.set_toc([[1, "Power Amplifier Assembly (AWH-046)", 1]])
+                document.save(pdf)
+            with patch.object(convert, "DEFAULT_OUTPUT_DIR", root / "Schematics"), redirect_stdout(StringIO()):
+                convert.convert_pdf(str(pdf))
+                output = root / "Schematics" / "small-manual"
+                (output / "54-old-adjustment.md").write_text("stale")
+                (output / "old-adjustment-p013.png").write_bytes(b"stale")
+                convert.convert_pdf(str(pdf))
+            self.assertFalse((output / "54-old-adjustment.md").exists())
+            self.assertTrue((output / "_superseded" / "old-adjustment-p013.png").exists())
+            self.assertTrue((output / "_index.md").exists())
+            self.assertTrue(any(output.glob("01-*.md")))
+
+
+class ListManualsTests(unittest.TestCase):
+    def test_groups_current_stale_pending_and_extracted_downloads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current = root / "technics-sl1200mk2-tt-sm"
+            current.mkdir()
+            (current / "_index.md").write_text("# idx")
+            (current / "_manifest.json").write_text(json.dumps({"stats": {"total": 20, "ocr_backend": "vision"}}))
+            (current / "p-p001.text.json").write_text("{}")
+            old = root / "pioneer-sx-750"
+            old.mkdir()
+            (old / "_index.md").write_text("# idx")
+            done_dl = root / "Technics SL-1200MK2"
+            done_dl.mkdir()
+            (done_dl / "Technics-SL1200MK2-tt-sm.pdf").write_bytes(b"%PDF")
+            todo_dl = root / "Yamaha CR-2020"
+            todo_dl.mkdir()
+            (todo_dl / "Yamaha CR-2020 Service Manual.pdf").write_bytes(b"%PDF")
+            (root / "_debug").mkdir()
+            with patch.object(server, "MANUALS_DIR", root):
+                listing = server.list_manuals()
+            self.assertIn("Extracted manuals (1)", listing)
+            self.assertIn("technics-sl1200mk2-tt-sm (20 pages", listing)
+            self.assertIn("pioneer-sx-750", listing.split("Older extractions")[1])
+            self.assertIn("re-extract recommended: no _manifest.json", listing)
+            self.assertIn("Yamaha CR-2020/", listing.split("not yet extracted")[1])
+            self.assertIn("already extracted (1): Technics SL-1200MK2", listing)
+            self.assertNotIn("_debug", listing)
+
+
+class TestPointAndPinoutTests(ManualFixture):
+    def _sidecar(self, image, words):
+        sha = server._source_fingerprints([image])[image.name]
+        meta = {"version": 1, "page": 1, "image_sha256": sha, "orientation": 0, "words": [
+            {"text": text, "visible": True, "source": "local-ocr", "confidence": 0.9, "bbox": bbox}
+            for text, bbox in words]}
+        image.with_suffix(".text.json").write_text(json.dumps(meta))
+
+    def test_locate_component_reports_test_point_values_from_manual_text(self):
+        self._sidecar(self.schematic, [("TP28", [0.5, 0.5, 0.55, 0.53])])
+        (self.manual / "08-trouble-shooting.md").write_text(
+            "# TROUBLE SHOOTING\n*Page 10*\nCheck voltage at TP28 and TP29\n• TP28 - 18.4V\n• TP280 - ignore\n")
+        result = server.locate_component("manual", "TP28")
+        self.assertIn("## Manual Text References", result[0].text)
+        self.assertIn("TP28 - 18.4V", result[0].text)
+        self.assertNotIn("TP280", result[0].text)
+        self.assertEqual(result[1].type, "image")
+        # A designator with no sidecar hit still reports its text mentions
+        missing = server.locate_component("manual", "TP29")
+        self.assertIn("Manual text mentioning TP29", missing[0].text)
+
+    def test_ic_pinout_maps_designator_to_part_number_and_returns_both_views(self):
+        table = self.manual / "voltage-adjustment-p013.png"
+        Image.new("L", (300, 300), 255).save(table)
+        self._sidecar(self.schematic, [("IC201", [0.3, 0.3, 0.36, 0.33])])
+        self._sidecar(table, [("AN6680", [0.6, 0.2, 0.7, 0.23])])
+        (self.manual / "02-parts-list.md").write_text(
+            "# Parts List\n| Designator | Description | Part No. |\n| --- | --- | --- |\n"
+            "| IC201 | AN6680 | Integrated Circuit |\n")
+        (self.manual / "11-adjustment.md").write_text("# ADJUSTMENT\nIC201 (AN6680) pin 9 VCC 10.2V\n")
+        by_designator = server.ic_pinout("manual", "IC201")
+        self.assertIn("Part number(s) from parts list: AN6680", by_designator[0].text)
+        self.assertIn("pin 9 VCC 10.2V", by_designator[0].text)
+        self.assertEqual([item.type for item in by_designator[1:]], ["image", "image"])
+        by_part = server.ic_pinout("manual", "AN6680")
+        self.assertIn("Designator(s) from parts list: IC201", by_part[0].text)
+        self.assertEqual(len(by_part), 3)
+
+
+class ModelTierUsageTests(ManualFixture):
+    def test_netlist_pass_one_uses_analysis_model_and_prompt_requests_test_points(self):
+        with patch.object(server, "_vision_call", return_value="R101 VCC GND 100") as call:
+            server.generate_netlist("manual", "AWH-046", save_json=False)
+        pass_one = [c for c in call.call_args_list if c.args[2].startswith("You are an expert")]
+        self.assertTrue(pass_one)
+        self.assertTrue(all(c.kwargs.get("model") == "test-analysis-model" for c in pass_one))
+        with patch.object(server, "_vision_call", return_value="Analysis body") as call:
+            server.analyze_schematic("manual", "AWH-046", page=1)
+        self.assertIn("**Test Points**", call.call_args.args[2])
+
+
 if __name__ == "__main__":
     unittest.main()

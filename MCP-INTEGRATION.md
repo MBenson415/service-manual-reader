@@ -38,7 +38,7 @@ process.launch()
 | Tool | Parameters | Returns |
 |------|-----------|---------|
 | `extract_manual` | `pdf_path: String, run_ocr: Bool = true, vision_sections: Bool = false` | Status message. Extracts PDF → `Schematics/<name>/` with high-res PNGs, OCR text/tables, `.text.json` sidecars, `_index.md`, and `_manifest.json` |
-| `list_manuals` | — | List of extracted manuals (page/board/OCR counts) and unextracted PDF folders |
+| `list_manuals` | — | Current extractions (page/board/OCR counts), older extractions flagged for re-extract, PDFs awaiting extraction, and download folders already extracted |
 | `search_service_manual` | `brand: String, model: String` | Ranked web + Internet Archive search results with download links |
 | `download_service_manual` | `url: String, brand: String = "", model: String = "", filename: String = "", folder_name: String = ""` | Downloads PDF to `Schematics/<Brand Model>/` and returns path for `extract_manual` |
 | `list_downloads` | — | Lists downloaded PDFs under the Schematics directory (with subfolder paths) |
@@ -52,7 +52,8 @@ process.launch()
 | `search_manual` | `manual_name: String, query: String, max_results: Int = 20` | Full-text + designator + semiconductor search across markdown and `.text.json` sidecars |
 | `get_parts_list` | `manual_name: String, board_id: String = ""` | Extracted parts list tables for a board assembly (or entire manual) |
 | `get_schematic` | `manual_name: String, board_id: String, page: Int = 0, enhance: Bool = false, auto_rotate: Bool = true, region: String = ""` | Schematic/parts list images for a board (or `'ALL'`). Supports on-the-fly cleanup, upright rotation, and region zooming (`'top-left'`, `'center'`, `'x0,y0,x1,y1'`) |
-| `locate_component` | `manual_name: String, designator: String, board_id: String = "", padding: Float = 0.14, enhance: Bool = true, auto_rotate: Bool = true, max_crops: Int = 3` | Matching parts-list rows + high-res cleaned upright zoomed crops centered on the component from `.text.json` sidecars |
+| `locate_component` | `manual_name: String, designator: String, board_id: String = "", padding: Float = 0.14, enhance: Bool = true, auto_rotate: Bool = true, max_crops: Int = 3` | Matching parts-list rows, manual text lines mentioning the designator (test-point values), and high-res cleaned upright zoomed crops centered on the component from `.text.json` sidecars |
+| `ic_pinout` | `manual_name: String, ic: String, max_crops: Int = 4` | Designator ↔ part-number mapping from the parts list, text mentions, and crops of the IC on the schematic plus its reference voltage/waveform table |
 
 ### Vision Analysis (requires ANTHROPIC_API_KEY)
 

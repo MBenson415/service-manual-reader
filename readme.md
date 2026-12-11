@@ -45,11 +45,12 @@ After install, Claude Desktop has these tools:
 - **search_service_manual** — Search web + Internet Archive for a service manual PDF
 - **download_service_manual** — Download a direct PDF URL into `<Brand Model>` in Schematics
 - **extract_manual** — Convert a PDF into markdown, high-res PNGs, local OCR, and `_manifest.json`
-- **list_manuals** / **list_downloads** — Browse extracted manuals (with page/board/OCR counts) and PDFs
+- **list_manuals** / **list_downloads** — Browse extracted manuals (with page/board/OCR counts), flag older extractions that need re-extracting, and list PDFs still awaiting extraction
 - **read_index** / **read_section** / **get_parts_list** — Read TOC, sections, and extracted parts tables
 - **search_manual** — Full-text + designator + semiconductor search across markdown and OCR sidecars
 - **get_schematic** — View schematics by board ID or `ALL` (supports `enhance`, `auto_rotate`, and `region` zoom)
-- **locate_component** — Pinpoint a designator via OCR/PDF sidecars and return high-res upright crops directly (zero API cost)
+- **locate_component** — Pinpoint a designator via OCR/PDF sidecars and return high-res upright crops directly (zero API cost). Also returns every line of manual text that mentions it, so test points (which never appear in parts lists) come back with their expected values from adjustment and troubleshooting tables
+- **ic_pinout** — Look up an IC by designator (`IC201`) or part number (`AN6680`): maps one to the other through the parts list and returns schematic crops (pin connections) plus reference voltage/waveform table crops (zero API cost)
 - **analyze_schematic** / **cross_check_schematic** / **generate_netlist** — Vision-powered analysis, label coverage verification, and validated SPICE netlists
 
 ## CLI Usage
@@ -88,7 +89,7 @@ Then add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 - Adaptive scan classification automatically applies the right cleanup per scan type: illumination normalization + bleed-through suppression for flatbed grayscale scans, isolated-speckle removal for 1-bit scans (preserving solder dots), horizontal+vertical deskew, and zero distortion on clean digital renders. Original PNGs are never overwritten; analysis and hard retries include original views for comparison.
 - Local offline OCR (`ocr_engine.py`, Apple Vision on macOS with Tesseract 5 CLI fallback) detects sideways 90° schematics, runs overlapping multi-angle tile OCR on dense schematics, reconstructs 2-column parts-list Markdown tables, and indexes semiconductor part numbers into `_index.md` and `_manifest.json`.
 - Vision passes prefer lossless grayscale PNG under budget (eliminating JPEG ringing around tiny designators), auto-rotate sideways schematics upright, use ephemeral prompt caching on repeated overview pages, run component-centered OCR-guided crops before overlapping 2×2/3×3 grids, and escalate unresolved targets to a bounded stronger-model pass.
-- Extraction keeps schematic images on text-bearing pages, detects invisible PDF OCR layers (`render_mode=3`) accurately, and writes positioned PDF/OCR words in adjacent `.text.json` files. Re-extract older manuals to enable local OCR and `_manifest.json`.
+- Extraction keeps schematic images on text-bearing pages, detects invisible PDF OCR layers (`render_mode=3`) accurately, and writes positioned PDF/OCR words in adjacent `.text.json` files. Re-extract older manuals to enable local OCR and `_manifest.json`; `list_manuals` lists which ones need it. Re-extracting moves files the new run did not produce (old section `.md` files, images, sidecars) into `_superseded/` inside the manual folder, replaced on each run, so stale sections stop showing up in search results or colliding with new section numbers. `_circuits/` and files you added by hand are left alone.
 - `cross_check_schematic` saves per-designator `confirmed`, `uncertain`, or `missing` readings in `_circuits/<BOARD_ID>.json`, with image/crop evidence and source hashes. Unchanged sources reuse those readings; `refresh=true` forces a new check.
 - `generate_netlist` supports 2-pin, 3-pin, and multi-pin ICs/connectors, validates against impossible self-shorts and dangling internal nets, and keeps uncertain connections commented out and excluded from saved connectivity.
 
@@ -100,7 +101,7 @@ Set these environment variables in the MCP server's `env` configuration or CLI e
 | `SCHEMATIC_OCR` | `auto` | Local OCR backend: `auto` (Apple Vision on macOS, else Tesseract), `vision`, `tesseract`, or `0`/`off`. |
 | `SCHEMATIC_VISION_MODEL` | `claude-haiku-5-5` | Fast base vision model for section detection and initial tile triage. |
 | `SCHEMATIC_HARD_MODEL` | `claude-sonnet-5-5` | Stronger model for unresolved crop retries. |
-| `SCHEMATIC_ANALYSIS_MODEL` | `SCHEMATIC_HARD_MODEL` (`claude-sonnet-5-5`) | Model used by `analyze_schematic` (can also be overridden per call via `model="claude-opus-5-5"`). |
+| `SCHEMATIC_ANALYSIS_MODEL` | `SCHEMATIC_HARD_MODEL` (`claude-sonnet-5-5`) | Model used by `analyze_schematic` and by the first full-page tracing pass of `generate_netlist` (`analyze_schematic` can also be overridden per call via `model="claude-opus-5-5"`). |
 | `SCHEMATIC_MAX_HARD_CALLS` | `4` | Maximum hard-model calls per cross-check/netlist invocation; `0` disables escalation, maximum `20`. |
 | `SERVICE_MANUAL_DIR` | `.../Benchmark Audio Repair/Schematics` | Optional override for the shared Schematics storage directory. |
 

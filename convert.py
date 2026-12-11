@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -1258,6 +1259,50 @@ def write_index(
 # Main pipeline
 # ---------------------------------------------------------------------------
 
+
+# ---------------------------------------------------------------------------
+# Re-extraction hygiene
+# ---------------------------------------------------------------------------
+
+SUPERSEDED_DIR = "_superseded"
+_GENERATED_MD_RE = re.compile(r"^\d{2,3}-.+\.md$")
+_GENERATED_SUFFIXES = (".png", ".jpg", ".jpeg", ".text.json")
+
+
+def _is_generated_output(name: str) -> bool:
+    """True for files this converter writes at the top level of a manual folder."""
+    low = name.lower()
+    if name in ("_index.md", "_manifest.json"):
+        return True
+    if _GENERATED_MD_RE.match(name):
+        return True
+    return low.endswith(_GENERATED_SUFFIXES)
+
+
+def prune_stale_outputs(out_dir: Path, produced: set[str]) -> list[str]:
+    """Move generated files from an earlier extraction that this run did not produce.
+
+    Stale section files and images otherwise linger beside the new ones, which makes
+    search return duplicate hits and lets section-number lookups collide (an old
+    ``06-foo.md`` next to a new ``06-bar.md``). Files are moved, not deleted, into
+    ``_superseded/`` (replaced on each run, so the previous extraction stays one step
+    recoverable). Subfolders such as ``_circuits/`` and non-generated files are untouched.
+    """
+    stale = sorted(
+        f for f in out_dir.iterdir()
+        if f.is_file() and f.name not in produced and _is_generated_output(f.name)
+    )
+    if not stale:
+        return []
+    dest = out_dir / SUPERSEDED_DIR
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir()
+    for f in stale:
+        shutil.move(str(f), str(dest / f.name))
+    return [f.name for f in stale]
+
+
 def convert_pdf(
     pdf_path: str,
     output_dir: Optional[str] = None,
@@ -1362,6 +1407,16 @@ def convert_pdf(
         semiconductors=semiconductors,
         image_metadata=image_metadata,
     )
+
+    produced = {"_index.md", "_manifest.json"}
+    for fname, _title, _pr, _stype, _asm, imgs in section_info:
+        produced.add(fname)
+        for img in imgs or []:
+            produced.add(img)
+            produced.add(str(Path(img).with_suffix(".text.json")))
+    moved = prune_stale_outputs(out, produced)
+    if moved:
+        print("Moved {} file(s) from a previous extraction to {}/".format(len(moved), SUPERSEDED_DIR))
 
     print("\nOutput:   {}".format(out))
     print("Index:    {}".format(out / "_index.md"))

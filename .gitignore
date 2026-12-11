@@ -1,1 +1,10 @@
 set-api-key.sh
+
+# Build artifacts and local files
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+# Service manual PDFs live in the Schematics folder, not in the repo
+*.pdf
+.claude/settings.local.json
