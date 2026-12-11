@@ -58,7 +58,7 @@ process.launch()
 
 | Tool | Parameters | Returns |
 |------|-----------|---------|
-| `analyze_schematic` | `manual_name: String, board_id: String, page: Int` | Natural language circuit analysis (components, signal path, power rails) |
+| `analyze_schematic` | `manual_name: String, board_id: String, page: Int, end_page: Int = 0, detail_crops: Bool = true, model: String = ""` | Parts-list-grounded circuit analysis using `SCHEMATIC_ANALYSIS_MODEL` (default `claude-sonnet-5-5`, overridable per call e.g. `claude-opus-5-5`), with 2×2 high-res quadrant crops and optional multi-page foldout spread support (`end_page`) |
 | `cross_check_schematic` | `manual_name: String, board_id: String, parts_list_page: Int = 0, refresh: Bool = false` | Label coverage report, overlapping crops, bounded stronger-model retries, and persisted source-validated readings |
 | `generate_netlist` | `manual_name: String, board_id: String, save_json: Bool = true` | SPICE netlist + updates `_circuits/<board_id>.json` with traced connectivity |
 

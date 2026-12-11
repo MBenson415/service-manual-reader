@@ -98,8 +98,9 @@ Set these environment variables in the MCP server's `env` configuration or CLI e
 | --- | --- | --- |
 | `SCHEMATIC_PREPROCESS` | `1` | Set to `0` to disable scan cleanup. |
 | `SCHEMATIC_OCR` | `auto` | Local OCR backend: `auto` (Apple Vision on macOS, else Tesseract), `vision`, `tesseract`, or `0`/`off`. |
-| `SCHEMATIC_VISION_MODEL` | `claude-haiku-5-5` | Base vision model, including section detection. |
+| `SCHEMATIC_VISION_MODEL` | `claude-haiku-5-5` | Fast base vision model for section detection and initial tile triage. |
 | `SCHEMATIC_HARD_MODEL` | `claude-sonnet-5-5` | Stronger model for unresolved crop retries. |
+| `SCHEMATIC_ANALYSIS_MODEL` | `SCHEMATIC_HARD_MODEL` (`claude-sonnet-5-5`) | Model used by `analyze_schematic` (can also be overridden per call via `model="claude-opus-5-5"`). |
 | `SCHEMATIC_MAX_HARD_CALLS` | `4` | Maximum hard-model calls per cross-check/netlist invocation; `0` disables escalation, maximum `20`. |
 | `SERVICE_MANUAL_DIR` | `.../Benchmark Audio Repair/Schematics` | Optional override for the shared Schematics storage directory. |
 

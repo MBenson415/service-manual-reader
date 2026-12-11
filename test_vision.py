@@ -71,6 +71,9 @@ class ManualFixture(unittest.TestCase):
         (self.manual / "01-schematic.md").write_text("# AWH-046\n![board]({})".format(self.schematic.name))
         (self.manual / "02-parts-list.md").write_text("# AWH-046\n![parts]({})".format(self.parts.name))
         self.patches = [patch.object(server, "MANUALS_DIR", self.root),
+                        patch.object(server, "VISION_MODEL", "test-base-model"),
+                        patch.object(server, "HARD_VISION_MODEL", "test-hard-model"),
+                        patch.object(server, "ANALYSIS_MODEL", "test-analysis-model"),
                         patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key", "SCHEMATIC_MAX_HARD_CALLS": "2"}),
                         patch("sys.stderr", new=StringIO())]
         for context in self.patches:
@@ -494,6 +497,62 @@ class NewMcpToolsAndValidationTests(ManualFixture):
     def test_board_matching_uses_word_boundaries(self):
         self.assertTrue(server._board_matches_section("P800", Path("01.md"), "# Power Supply (P800)"))
         self.assertFalse(server._board_matches_section("P8", Path("01.md"), "# Power Supply (P800)"))
+
+    def test_analyze_schematic_uses_analysis_model_parts_list_quadrants_and_spread(self):
+        # Add a second schematic page (simulating a 2-page foldout spread) + parts list table
+        page2 = self.manual / "board-schematic-p002.png"
+        Image.new("L", (300, 300), 255).save(page2)
+        (self.manual / "01-schematic.md").write_text(
+            "# AWH-046\n![p1]({})\n![p2]({})".format(self.schematic.name, page2.name)
+        )
+        (self.manual / "02-parts-list.md").write_text(
+            "# Parts List (AWH-046)\n`parts-list` | **Board:** `AWH-046`\n"
+            "![parts]({})\n\n| Designator | Description | Part No. |\n| --- | --- | --- |\n"
+            "| D401 | Pitch Lock LED | SVDGL9PR2 |\n| VR302 | 50kB Pitch | EVM503 |\n".format(self.parts.name)
+        )
+
+        # Single-page analysis: defaults to ANALYSIS_MODEL, sends overview + 4 quadrant crops, grounds in parts list, warns about 2-page spread
+        with patch.object(server, "_vision_call", return_value="Analysis body") as call:
+            out = server.analyze_schematic("manual", "AWH-046", page=1)
+        self.assertEqual(call.call_args.kwargs["model"], server.ANALYSIS_MODEL)
+        self.assertEqual(len(call.call_args.args[1]), 5)  # 1 overview + 4 quadrants
+        self.assertIn("PARTS LIST REFERENCE", call.call_args.args[2])
+        self.assertIn("Pitch Lock LED", call.call_args.args[2])
+        self.assertIn("Parts-list grounded: yes", out)
+        self.assertIn("end_page=2", out)
+
+        # Spread analysis with explicit Opus override: analyzes pages 1-2 together (overview + left/right halves each = 6 views)
+        with patch.object(server, "_vision_call", return_value="Spread body") as call:
+            spread = server.analyze_schematic("manual", "AWH-046", page=1, end_page=2, model="claude-opus-5-5")
+        self.assertEqual(call.call_args.kwargs["model"], "claude-opus-5-5")
+        self.assertEqual(len(call.call_args.args[1]), 6)
+        self.assertIn("Model: claude-opus-5-5", spread)
+        self.assertIn("page 1-2", spread)
+
+    def test_default_model_tiers_are_consistent_and_valid(self):
+        import typing
+        from anthropic.types.model_param import ModelParam
+
+        clean_env = {k: v for k, v in dict(__import__("os").environ).items() if not k.startswith("SCHEMATIC_")}
+        with patch.dict("os.environ", clean_env, clear=True):
+            reloaded_spec = importlib.util.spec_from_file_location(
+                "manual_server_defaults", Path(__file__).parent / "mcp-server" / "main.py",
+            )
+            reloaded = importlib.util.module_from_spec(reloaded_spec)
+            reloaded_spec.loader.exec_module(reloaded)
+
+        self.assertEqual(reloaded.VISION_MODEL, "claude-haiku-5-5")
+        self.assertEqual(reloaded.VISION_MODEL, convert.VISION_MODEL)
+        self.assertEqual(reloaded.HARD_VISION_MODEL, "claude-sonnet-5-5")
+        self.assertEqual(reloaded.ANALYSIS_MODEL, reloaded.HARD_VISION_MODEL)
+        self.assertNotEqual(reloaded.ANALYSIS_MODEL, reloaded.VISION_MODEL)
+
+        # Verify defaults are real Anthropic SDK ModelParam literals
+        valid_models = set()
+        for arg in typing.get_args(ModelParam):
+            valid_models.update(typing.get_args(arg))
+        for model_id in (reloaded.VISION_MODEL, reloaded.HARD_VISION_MODEL, reloaded.ANALYSIS_MODEL, "claude-opus-5-5"):
+            self.assertIn(model_id, valid_models)
 
 
 if __name__ == "__main__":

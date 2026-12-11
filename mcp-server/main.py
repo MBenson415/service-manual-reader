@@ -1131,6 +1131,7 @@ def locate_component(
 
 VISION_MODEL = os.environ.get("SCHEMATIC_VISION_MODEL", "claude-haiku-5-5")
 HARD_VISION_MODEL = os.environ.get("SCHEMATIC_HARD_MODEL", "claude-sonnet-5-5")
+ANALYSIS_MODEL = os.environ.get("SCHEMATIC_ANALYSIS_MODEL", HARD_VISION_MODEL)
 VISION_MAX_PX = 2000
 VISION_QUALITY = 88
 COVERAGE_TARGET = 95  # % coverage before we stop cropping
@@ -1138,28 +1139,36 @@ CROP_GRIDS = [(2, 2), (3, 3)]  # progressive tile grids for higher-res passes
 
 _ANALYZE_PROMPT = """\
 You are an expert electronics technician analyzing a service manual schematic.
-Examine this schematic image and provide a structured analysis:
+Examine the provided schematic image(s) carefully — including all high-resolution \
+detail crops — and provide a structured analysis:
 
 1. **Circuit Overview**: What type of circuit is this? (e.g. power amplifier, \
-tone control, power supply, tuner, protection circuit)
+tone control, power supply, motor servo, tuner, protection circuit)
 
-2. **Key Components**: List the major active components you can identify \
-(transistors, ICs, op-amps) with their designators (e.g. Q101, IC201) and \
-probable function in the circuit.
+2. **Key Components**: List the major active and control components you can \
+identify (ICs, transistors, LEDs/diodes, potentiometers/switches) with their \
+designators (e.g. Q202, IC201, D401, VR303) and exact role in the circuit.
 
-3. **Signal Path**: Describe the main signal flow through the circuit from \
-input to output.
+3. **Signal Path & Control Loops**: Describe the main signal or servo/control \
+flow through the circuit from input to output, referencing IC pin numbers where legible.
 
 4. **Power Rails**: Identify supply voltages visible on the schematic and \
 which sections they feed.
 
-5. **Notable Design Features**: Any interesting design choices — feedback \
-networks, protection circuits, bias arrangements, unusual topologies.
+5. **Notable Design Features & Discrepancies**: Protection circuits, bias \
+arrangements, adjustment trimmers, factory print vs parts-list value discrepancies, \
+and any wires/ICs that continue onto an adjacent foldout page.
 
-Be specific — reference actual component designators and values visible in \
-the schematic. If parts are hard to read, note what you can make out and \
-flag uncertainty. Keep the analysis concise and practical for a technician \
-doing repair work."""
+CRITICAL ACCURACY RULES:
+- When a PARTS LIST REFERENCE is provided below, use it as ground truth for \
+component identities, functions (e.g. LED vs photodiode, slide control vs trimmer), \
+and values. If the schematic drawing prints a different value than the parts list, \
+explicitly note BOTH values as a discrepancy.
+- Pay close attention to arrow directions on diode symbols: arrows pointing OUT \
+indicate an LED; arrows pointing IN indicate a photodiode/phototransistor.
+- Never guess or fabricate details past a clipped foldout page edge — explicitly \
+state when a circuit or IC continues onto an adjacent page.
+- Reference actual component designators and values; flag genuine uncertainty."""
 
 
 def _image_to_base64(
@@ -1464,51 +1473,244 @@ unlabeled junctions. Append ? to uncertain node names.
 If none of the target components are visible, respond with: NONE_FOUND"""
 
 
-@mcp.tool()
-def analyze_schematic(manual_name: str, board_id: str, page: int) -> str:
-    """Analyze a schematic image using Claude vision to identify components and trace signal paths.
+def _build_parts_list_context(manual_dir: Path, board_id: str, target_images: list[Path], max_chars: int = 6000) -> str:
+    """Gather extracted parts-list rows relevant to the schematic page(s) for grounding vision."""
+    _, parts_sections = _collect_board_sections(manual_dir, board_id)
+    if not parts_sections:
+        for f in sorted(manual_dir.glob("*.md")):
+            if f.name == "_index.md":
+                continue
+            txt = f.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r"parts.list|electrical.parts", f.name, re.IGNORECASE) or "`parts-list`" in txt[:250]:
+                parts_sections.append((f, txt))
+    if not parts_sections:
+        return ""
 
-    Sends an upright-rotated original + cleaned comparison view along with any
-    extracted PDF/OCR text context to Claude's vision model for expert interpretation.
+    # Collect designators mentioned on the target schematic page(s) to prioritize matching rows
+    page_desigs: set[str] = set()
+    for img_path in target_images:
+        for w in _page_words(img_path):
+            tok = w.get("text", "").strip(".,:;()[]{}").upper()
+            if ocr_engine.is_valid_designator(tok):
+                page_desigs.add(tok)
+
+    prioritized: list[str] = []
+    general_rows: list[str] = []
+    for sec_file, text in parts_sections:
+        # Skip mechanical-only parts lists when electrical parts lists exist
+        if "mechanical" in sec_file.name.lower() and any("electrical" in f.name.lower() for f, _ in parts_sections):
+            continue
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("![") or stripped.startswith("---") or stripped.startswith("*Page") or stripped.startswith("<!--"):
+                continue
+            if re.match(r"^\|\s*---", stripped):
+                continue
+            if stripped.startswith("|") or re.match(r"^[A-Z]{1,3}\d{1,4}\b", stripped):
+                line_desigs = set(ocr_engine.extract_designators_from_text(stripped))
+                if page_desigs and (line_desigs & page_desigs):
+                    prioritized.append(stripped)
+                else:
+                    general_rows.append(stripped)
+            elif stripped.startswith("#"):
+                general_rows.append(stripped)
+
+    chosen = prioritized + [r for r in general_rows if r not in prioritized]
+    if not chosen:
+        return ""
+
+    block = "\n\nPARTS LIST REFERENCE (authoritative for component types, functions, and values — flag any discrepancy with the schematic drawing):\n"
+    buf = []
+    total = 0
+    for row in chosen:
+        if total + len(row) + 1 > max_chars:
+            break
+        buf.append(row)
+        total += len(row) + 1
+    return block + "\n".join(buf)
+
+
+def _resolve_schematic_pages(
+    manual_name: str, board_id: str, start_page: int, end_page: int = 0,
+) -> tuple[Path | None, list[tuple[str, str, Path]], int, str]:
+    """Resolve one or a range of schematic pages (for 2-page foldout spreads).
+
+    Returns ``(manual_dir, selected_items, total_available, error_message)``.
+    """
+    manual_dir = _find_manual_dir(manual_name)
+    if not manual_dir:
+        return None, [], 0, "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
+
+    schematic_files, parts_list_files = _collect_board_sections(manual_dir, board_id)
+    all_images: list[tuple[str, str, Path]] = []
+    for _f, text in schematic_files:
+        for img_name in _extract_image_refs(text):
+            img_path = manual_dir / img_name
+            if img_path.exists():
+                all_images.append(("schematic", img_name, img_path))
+    for _f, text in parts_list_files:
+        for img_name in _extract_image_refs(text):
+            img_path = manual_dir / img_name
+            if img_path.exists():
+                all_images.append(("parts-list", img_name, img_path))
+
+    if not all_images:
+        return None, [], 0, "No images found for board assembly '{}'. Check read_index or pass board_id='ALL'.".format(board_id)
+
+    last_page = end_page if end_page >= start_page else start_page
+    if start_page < 1 or last_page > len(all_images):
+        listing = "Available images for {} ({} total):\n".format(board_id, len(all_images))
+        for i, (kind, name, _) in enumerate(all_images, 1):
+            listing += "  page={}: {} ({})\n".format(i, name, kind)
+        return None, [], len(all_images), "Page range {}-{} out of range (1-{}).\n\n{}".format(
+            start_page, last_page, len(all_images), listing,
+        )
+
+    if last_page - start_page + 1 > 4:
+        return None, [], len(all_images), "Requested {} pages; analyze at most 4 pages per call.".format(
+            last_page - start_page + 1,
+        )
+
+    return manual_dir, all_images[start_page - 1 : last_page], len(all_images), ""
+
+
+@mcp.tool()
+def analyze_schematic(
+    manual_name: str,
+    board_id: str,
+    page: int,
+    end_page: int = 0,
+    detail_crops: bool = True,
+    model: str = "",
+) -> str:
+    """Analyze a schematic (or multi-page foldout spread) using a strong Claude vision model.
+
+    Defaults to ANALYSIS_MODEL (claude-sonnet-5-5; override via SCHEMATIC_ANALYSIS_MODEL
+    or the per-call ``model`` parameter, e.g. 'claude-opus-5-5'). Automatically injects
+    matching parts-list tables to prevent component/value misidentification, and sends
+    high-resolution 2x2 quadrant detail crops alongside the full overview so small pin
+    numbers, LED arrows, and values remain legible.
 
     Requires ANTHROPIC_API_KEY environment variable.
 
     Args:
-        manual_name: Manual directory name (e.g. 'sx-750-service-manual').
-        board_id: Board assembly ID (e.g. 'AWH-046', 'AWR-099', 'ALL').
-        page: Image page number (1-based). Use get_schematic with page=0 first.
+        manual_name: Manual directory name (e.g. 'technics-sl1200mk2-tt-sm').
+        board_id: Board assembly ID (e.g. 'AWH-046', 'P800', 'ALL').
+        page: Starting image page number (1-based). Use get_schematic with page=0 first.
+        end_page: Optional ending page number to analyze a 2-page foldout spread together
+                  (e.g. page=1, end_page=2). 0 = single page only.
+        detail_crops: Include 4 overlapping 2x2 high-resolution quadrant crops for crisp
+                      reading of tiny labels and pin numbers (default True for single page).
+        model: Optional Anthropic model override (e.g. 'claude-opus-5-5', 'claude-sonnet-5-5').
+               Defaults to SCHEMATIC_ANALYSIS_MODEL (claude-sonnet-5-5).
     """
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         return "Error: ANTHROPIC_API_KEY not set. Required for vision analysis."
 
-    img_path, error = _resolve_schematic_image(manual_name, board_id, page)
-    if img_path is None:
+    manual_dir, selected, total_available, error = _resolve_schematic_pages(
+        manual_name, board_id, page, end_page,
+    )
+    if manual_dir is None or not selected:
         return error
 
+    chosen_model = model.strip() or ANALYSIS_MODEL
+    target_paths = [p for _, _, p in selected]
+    is_spread = len(target_paths) > 1
+
+    # Detect if a single selected page belongs to a multi-page schematic section (e.g. 2-page foldout)
+    spread_hint = ""
+    if not is_spread:
+        stem_base = re.sub(r"-p\d{3}$", "", target_paths[0].stem)
+        siblings = sorted(manual_dir.glob("{}-p*.png".format(stem_base)))
+        if len(siblings) > 1:
+            spread_hint = (
+                "Note: `{}` is part of a {}-page schematic section ({} pages total). "
+                "If wires or ICs continue past a page edge, call analyze_schematic with "
+                "end_page={} to analyze the full spread together."
+            ).format(target_paths[0].name, len(siblings), len(siblings), min(total_available, page + len(siblings) - 1))
+
+    vision_images: list[tuple] = []
+    image_notes: list[str] = []
+    dims_summary: list[str] = []
+
     try:
-        enh_data, enh_mime, w, h, rot_deg = _image_for_vision(img_path, enhance=True, auto_rotate=True)
-        orig_data, orig_mime, _, _, _ = _image_for_vision(img_path, enhance=False, auto_rotate=True)
+        for idx, img_path in enumerate(target_paths, 1):
+            enh_data, enh_mime, w, h, rot_deg = _image_for_vision(img_path, enhance=True, auto_rotate=True)
+            rot_note = " (rotated {}° CW)".format(rot_deg) if rot_deg else ""
+            dims_summary.append("{} ({}x{}{})".format(img_path.name, w, h, rot_note))
+
+            if detail_crops and not is_spread:
+                # Full cleaned overview + 4 overlapping high-res quadrant crops so every corner
+                # stays crisp past Claude's ~1568px per-image internal resize.
+                vision_images.append((enh_data, enh_mime))
+                image_notes.append("Image 1: full-page cleaned overview of {}.".format(img_path.name))
+                quads = _crop_image_tiles(img_path, (2, 2), overlap=0.12, enhance=True, auto_rotate=True)
+                quad_labels = ["top-left", "top-right", "bottom-left", "bottom-right"]
+                for q_idx, (q_data, q_mime) in enumerate(quads):
+                    vision_images.append((q_data, q_mime))
+                    image_notes.append("Image {}: high-resolution {} quadrant crop.".format(q_idx + 2, quad_labels[q_idx]))
+            elif detail_crops and is_spread:
+                # For 2-page foldout spreads, send overview + left/right halves of each page
+                vision_images.append((enh_data, enh_mime))
+                image_notes.append("Spread page {} ({}): full-page cleaned overview.".format(idx, img_path.name))
+                halves = _crop_image_tiles(img_path, (1, 2), overlap=0.12, enhance=True, auto_rotate=True)
+                for h_idx, (h_data, h_mime) in enumerate(halves):
+                    vision_images.append((h_data, h_mime))
+                    side = "left half" if h_idx == 0 else "right half"
+                    image_notes.append("Spread page {} ({}): high-res {}.".format(idx, img_path.name, side))
+            else:
+                orig_data, orig_mime, _, _, _ = _image_for_vision(img_path, enhance=False, auto_rotate=True)
+                vision_images.append((orig_data, orig_mime))
+                vision_images.append((enh_data, enh_mime))
+                image_notes.append("Page {} ({}): original first, enhanced second.".format(idx, img_path.name))
     except Exception as exc:
-        return "Error loading image {}: {}".format(img_path.name, exc)
+        return "Error loading image(s): {}".format(exc)
+
+    # Assemble authoritative grounding context: parts list + circuit theory + OCR text
+    prompt_parts = [_ANALYZE_PROMPT]
+    prompt_parts.append("\nIMAGE LAYOUT:\n" + "\n".join(image_notes))
+    if spread_hint:
+        prompt_parts.append("\n" + spread_hint)
+
+    circuit_data = _load_circuit_json(manual_dir, board_id)
+    if circuit_data:
+        theory = _build_theory_context(circuit_data)
+        if theory:
+            prompt_parts.append("\nEXISTING CIRCUIT CONTEXT:\n" + theory)
+
+    parts_ctx = _build_parts_list_context(manual_dir, board_id, target_paths)
+    if parts_ctx:
+        prompt_parts.append(parts_ctx)
+
+    for img_path in target_paths:
+        txt_ctx = _page_text_context(img_path)
+        if txt_ctx:
+            prompt_parts.append(txt_ctx)
 
     client = anthropic.Anthropic(api_key=api_key, max_retries=3)
 
     try:
         analysis = _vision_call(
             client,
-            [(orig_data, orig_mime), (enh_data, enh_mime)],
-            _ANALYZE_PROMPT + _page_text_context(img_path)
-            + "\nImages show the same page: original first, enhanced second. Verify fine junctions against the original.",
+            vision_images,
+            "\n".join(prompt_parts),
+            max_tokens=4096,
+            model=chosen_model,
         )
     except Exception as exc:
         return "Vision API error: {}".format(exc)
 
-    rot_info = " | Rotated {}° CW".format(rot_deg) if rot_deg else ""
+    page_label = "{}-{}".format(page, page + len(target_paths) - 1) if is_spread else str(page)
     header = "# Schematic Analysis: {} (board {}, page {})\n".format(
-        img_path.name, board_id, page,
+        ", ".join(p.name for p in target_paths), board_id, page_label,
     )
-    header += "Image: {} x {} px{} | Model: {}\n\n".format(w, h, rot_info, VISION_MODEL)
+    header += "Images: {} | Views sent: {} | Parts-list grounded: {} | Model: {}\n".format(
+        "; ".join(dims_summary), len(vision_images), "yes" if parts_ctx else "no", chosen_model,
+    )
+    if spread_hint:
+        header += "> {}\n".format(spread_hint)
+    header += "\n"
 
     return header + analysis
 
