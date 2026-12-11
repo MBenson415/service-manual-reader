@@ -37,19 +37,22 @@ process.launch()
 
 | Tool | Parameters | Returns |
 |------|-----------|---------|
-| `extract_manual` | `pdf_path: String` | Status message. Extracts PDF → `/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/<name>/` |
-| `list_manuals` | — | List of extracted manual names |
-| `search_service_manual` | `brand: String, model: String` | Web search results with download links |
-| `download_service_manual` | `url: String, brand: String = "", model: String = "", filename: String = ""` | Downloads PDF to `/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/<Brand Model>/` and returns path for `extract_manual` |
+| `extract_manual` | `pdf_path: String, run_ocr: Bool = true, vision_sections: Bool = false` | Status message. Extracts PDF → `Schematics/<name>/` with high-res PNGs, OCR text/tables, `.text.json` sidecars, `_index.md`, and `_manifest.json` |
+| `list_manuals` | — | List of extracted manuals (page/board/OCR counts) and unextracted PDF folders |
+| `search_service_manual` | `brand: String, model: String` | Ranked web + Internet Archive search results with download links |
+| `download_service_manual` | `url: String, brand: String = "", model: String = "", filename: String = "", folder_name: String = ""` | Downloads PDF to `Schematics/<Brand Model>/` and returns path for `extract_manual` |
 | `list_downloads` | — | Lists downloaded PDFs under the Schematics directory (with subfolder paths) |
 
-### Reading
+### Reading & Local Inspection (no Anthropic API key required)
 
 | Tool | Parameters | Returns |
 |------|-----------|---------|
-| `read_index` | `manual_name: String` | Full `_index.md` — TOC, board assemblies, cross-references |
-| `read_section` | `manual_name: String, section: String, text_only: Bool = false` | Markdown text + JPEG images (as base64 `ImageContent`) |
-| `get_schematic` | `manual_name: String, board_id: String, page: Int = 0` | Schematic/parts list images for a board. `page=0` lists available images. |
+| `read_index` | `manual_name: String` | Full `_index.md` — TOC, metadata, board assemblies, semiconductor cross-reference |
+| `read_section` | `manual_name: String, section: String, text_only: Bool = false` | Markdown text + upright-rotated images (as base64 `ImageContent`) |
+| `search_manual` | `manual_name: String, query: String, max_results: Int = 20` | Full-text + designator + semiconductor search across markdown and `.text.json` sidecars |
+| `get_parts_list` | `manual_name: String, board_id: String = ""` | Extracted parts list tables for a board assembly (or entire manual) |
+| `get_schematic` | `manual_name: String, board_id: String, page: Int = 0, enhance: Bool = false, auto_rotate: Bool = true, region: String = ""` | Schematic/parts list images for a board (or `'ALL'`). Supports on-the-fly cleanup, upright rotation, and region zooming (`'top-left'`, `'center'`, `'x0,y0,x1,y1'`) |
+| `locate_component` | `manual_name: String, designator: String, board_id: String = "", padding: Float = 0.14, enhance: Bool = true, auto_rotate: Bool = true, max_crops: Int = 3` | Matching parts-list rows + high-res cleaned upright zoomed crops centered on the component from `.text.json` sidecars |
 
 ### Vision Analysis (requires ANTHROPIC_API_KEY)
 

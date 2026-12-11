@@ -10,10 +10,22 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import fitz
+import pymupdf
 from PIL import Image, ImageDraw, ImageStat
 
-from schematic_imaging import estimate_skew, preprocess_image
+import ocr_engine
+from schematic_imaging import (
+    classify_scan,
+    despeckle_bitonal,
+    detect_content_bbox,
+    encode_image_for_vision,
+    estimate_skew,
+    map_bbox_from_rotated,
+    map_bbox_to_rotated,
+    normalize_illumination,
+    preprocess_image,
+    rotate_image_cw,
+)
 import convert
 
 
@@ -223,7 +235,7 @@ class TextEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             pdf = root / "Mixed Manual.pdf"
-            with fitz.open() as document:
+            with pymupdf.open() as document:
                 page = document.new_page(width=300, height=200)
                 page.insert_text((20, 40), "R101 4.7k C102 100u")
                 page.insert_text((20, 60), "Power Amplifier Assembly (AWH-046)")
@@ -247,7 +259,7 @@ class TextEvidenceTests(unittest.TestCase):
             self.assertEqual(sorted(bool(item["words"]) for item in metadata), [False, True])
 
     def test_text_schematic_keeps_image_and_positioned_labels(self):
-        with tempfile.TemporaryDirectory() as directory, fitz.open() as document:
+        with tempfile.TemporaryDirectory() as directory, pymupdf.open() as document:
             page = document.new_page(width=300, height=200)
             page.insert_text((20, 40), "R101 4.7k C102 100u POWER AMPLIFIER AWH-046")
             page.insert_text((20, 80), "R999", render_mode=3)
@@ -307,6 +319,181 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(preprocess_image(image).size, image.size)
         with patch.dict("os.environ", {"SCHEMATIC_PREPROCESS": "0"}):
             self.assertEqual(preprocess_image(image).tobytes(), image.tobytes())
+
+    def test_scan_classification_despeckle_illumination_and_vertical_skew(self):
+        import numpy as np
+
+        # 1. Bitonal scan with isolated 1-2px noise specks + 5x5 solder junction dot
+        arr = np.full((240, 240), 255, dtype=np.uint8)
+        arr[120:126, 120:126] = 0  # 6x6 junction dot (must be preserved)
+        for y in range(10, 200, 12):
+            for x in range(10, 200, 18):
+                arr[y, x] = 0  # isolated 1px speckle
+        self.assertEqual(classify_scan(Image.fromarray(arr)), "bitonal")
+        cleaned = despeckle_bitonal(arr)
+        self.assertEqual(int(cleaned[10, 10]), 255)
+        self.assertEqual(int(cleaned[122, 122]), 0)
+
+        # 2. Uneven spine-shadowed grayscale scan normalized to uniform background
+        grad = np.tile(np.linspace(140, 235, 240, dtype=np.uint8), (240, 1))
+        grad[100:103, 40:200] = 30
+        norm = normalize_illumination(grad)
+        self.assertGreater(float(np.mean(norm[:, 10:30])), 230.0)
+        self.assertLess(int(norm[101, 100]), 120)
+
+        # 3. Vertical-only schematic lines still detect skew angle accurately
+        vert_img = Image.new("L", (400, 600), 220)
+        draw = ImageDraw.Draw(vert_img)
+        for x in range(40, 360, 30):
+            draw.line((x, 40, x, 560), fill=40, width=2)
+        tilted = vert_img.rotate(2.5, expand=True, fillcolor=220)
+        self.assertAlmostEqual(estimate_skew(tilted), -2.5, delta=0.4)
+
+    def test_rotation_bbox_round_trip_and_png_vision_encoding(self):
+        # Place a unique dark marker block on a non-square image and verify coordinate mapping for 0/90/180/270
+        w, h = 200, 120
+        orig_box = [0.15, 0.25, 0.35, 0.45]
+        for deg in (0, 90, 180, 270):
+            rot_box = map_bbox_to_rotated(orig_box, deg)
+            back = map_bbox_from_rotated(rot_box, deg)
+            for a, b in zip(orig_box, back):
+                self.assertAlmostEqual(a, b, places=5)
+            img = Image.new("L", (w, h), 255)
+            ImageDraw.Draw(img).rectangle(
+                (int(orig_box[0] * w), int(orig_box[1] * h), int(orig_box[2] * w) - 1, int(orig_box[3] * h) - 1),
+                fill=0,
+            )
+            rotated = rotate_image_cw(img, deg)
+            rw, rh = rotated.size
+            cx = int(((rot_box[0] + rot_box[2]) / 2) * rw)
+            cy = int(((rot_box[1] + rot_box[3]) / 2) * rh)
+            self.assertEqual(rotated.getpixel((cx, cy)), 0)
+
+        b64, mime, ew, eh = encode_image_for_vision(Image.new("L", (300, 200), 255), prefer_png=True)
+        self.assertEqual(mime, "image/png")
+        self.assertEqual((ew, eh), (300, 200))
+        self.assertTrue(len(b64) > 0)
+
+
+class ExtractionAndOcrTests(unittest.TestCase):
+    def test_hidden_ocr_pages_classified_as_image_and_oversized_pages_capped(self):
+        with pymupdf.open() as doc:
+            # Page 1: hidden OCR layer (render_mode=3) like Technics SL-1200MK2
+            p1 = doc.new_page(width=612, height=792)
+            p1.insert_text((30, 50), "REPLACEMENT PARTS LIST " * 10, render_mode=3)
+            # Page 2: malformed giant 5100x6324 pt page like Proton D940
+            p2 = doc.new_page(width=5100, height=6324)
+            self.assertEqual(convert.classify_pages(doc, set()), ["image", "image"])
+            self.assertEqual(convert.sections_from_fonts(doc, set(), ["image", "image"]), [])
+            mat = convert._choose_render_matrix(p2, convert.DPI_SCHEMATIC, convert.MAX_SCHEMATIC_PX)
+            self.assertLessEqual(max(p2.rect.width * mat.a, p2.rect.height * mat.d), convert.MAX_SCHEMATIC_PX + 1)
+
+    def test_assembly_codes_exclude_model_number_and_support_multiple_brands(self):
+        model_tokens = convert._normalize_model_tokens("SL5_SM_TECHNICS")
+        self.assertIsNone(convert.extract_assembly_code("DISASSEMBLY INSTRUCTIONS (SL-5)", model_tokens))
+        self.assertEqual(convert.extract_assembly_code("Power Amplifier Assembly (AWH-046)"), "AWH-046")
+        self.assertEqual(convert.extract_assembly_code("Main Board PCB 19-1361"), "PCB 19-1361")
+        self.assertEqual(convert.extract_assembly_code("Power Supply Board (P800)"), "P800")
+        self.assertEqual(convert.extract_assembly_code("Driver Board (F-2624)"), "F-2624")
+
+    def test_ocr_two_column_parts_table_and_designator_expansion(self):
+        lines = [
+            {"text": "Parts List (AWH-046)", "bbox": [0.10, 0.05, 0.80, 0.08], "confidence": 1.0},
+            {"text": "Symbol", "bbox": [0.10, 0.12, 0.16, 0.14], "confidence": 1.0},
+            {"text": "Description", "bbox": [0.20, 0.12, 0.30, 0.14], "confidence": 1.0},
+            {"text": "Part No.", "bbox": [0.38, 0.12, 0.45, 0.14], "confidence": 1.0},
+            {"text": "R1", "bbox": [0.10, 0.16, 0.13, 0.18], "confidence": 1.0},
+            {"text": "560", "bbox": [0.20, 0.16, 0.25, 0.18], "confidence": 1.0},
+            {"text": "RS1P", "bbox": [0.38, 0.16, 0.44, 0.18], "confidence": 1.0},
+            {"text": "R2", "bbox": [0.10, 0.20, 0.13, 0.22], "confidence": 1.0},
+            {"text": "2.2k", "bbox": [0.20, 0.20, 0.25, 0.22], "confidence": 1.0},
+            {"text": "RD1/4", "bbox": [0.38, 0.20, 0.44, 0.22], "confidence": 1.0},
+            {"text": "C1", "bbox": [0.56, 0.16, 0.59, 0.18], "confidence": 1.0},
+            {"text": "100u", "bbox": [0.66, 0.16, 0.72, 0.18], "confidence": 1.0},
+            {"text": "CEA101", "bbox": [0.82, 0.16, 0.90, 0.18], "confidence": 1.0},
+            {"text": "C2", "bbox": [0.56, 0.20, 0.59, 0.22], "confidence": 1.0},
+            {"text": "47u", "bbox": [0.66, 0.20, 0.72, 0.22], "confidence": 1.0},
+            {"text": "CEA470", "bbox": [0.82, 0.20, 0.90, 0.22], "confidence": 1.0},
+            {"text": "C3", "bbox": [0.56, 0.24, 0.59, 0.26], "confidence": 1.0},
+            {"text": "10u", "bbox": [0.66, 0.24, 0.72, 0.26], "confidence": 1.0},
+            {"text": "CEA100", "bbox": [0.82, 0.24, 0.90, 0.26], "confidence": 1.0},
+            {"text": "R3", "bbox": [0.10, 0.24, 0.13, 0.26], "confidence": 1.0},
+            {"text": "10k", "bbox": [0.20, 0.24, 0.25, 0.26], "confidence": 1.0},
+            {"text": "RD103", "bbox": [0.38, 0.24, 0.44, 0.26], "confidence": 1.0},
+        ]
+        md = ocr_engine.ocr_lines_to_markdown(lines, is_parts_list=True)
+        # Left column rows (R1..R3) appear before right column rows (C1..C3)
+        self.assertLess(md.index("| R3 |"), md.index("| C1 |"))
+        self.assertEqual(
+            ocr_engine.extract_designators_from_text("D203~D206 IC201 VR301 R4560K"),
+            ["D203", "D204", "D205", "D206", "IC201", "VR301"],
+        )
+        self.assertEqual(
+            ocr_engine.extract_semiconductors("AN6680 2SA798-F STV4H TC001 TC9157AP"),
+            ["2SA798-F", "AN6680", "STV4H", "TC9157AP"],
+        )
+
+
+class NewMcpToolsAndValidationTests(ManualFixture):
+    def test_search_manual_locate_component_get_parts_list_and_region_crop(self):
+        # Populate sidecar with local OCR word and parts table in markdown
+        sha = server._source_fingerprints([self.schematic])[self.schematic.name]
+        meta = {
+            "version": 1, "page": 1, "image_sha256": sha, "orientation": 90,
+            "words": [{"text": "Q5", "visible": False, "source": "local-ocr", "confidence": 0.95, "bbox": [0.4, 0.4, 0.5, 0.5]}],
+        }
+        self.schematic.with_suffix(".text.json").write_text(json.dumps(meta))
+        (self.manual / "02-parts-list.md").write_text(
+            "# Parts List (AWH-046)\n`parts-list` | **Board:** `AWH-046`\n"
+            "![parts]({})\n\n| Designator | Description | Part No. |\n| --- | --- | --- |\n| Q5 | Transistor | 2SD357-C |\n".format(self.parts.name)
+        )
+
+        search_out = server.search_manual("manual", "2SD357")
+        self.assertIn("2SD357-C", search_out)
+
+        parts_out = server.get_parts_list("manual", "AWH-046")
+        self.assertIn("| Q5 |", parts_out)
+
+        loc = server.locate_component("manual", "Q5", "AWH-046")
+        self.assertEqual(len(loc), 2)
+        self.assertIn("Located `Q5`", loc[0].text)
+        self.assertEqual(loc[1].type, "image")
+
+        # get_schematic supports board_id='ALL' and named zoom regions
+        zoomed = server.get_schematic("manual", "ALL", page=1, region="top-left", enhance=True)
+        self.assertTrue(any(getattr(item, "type", None) == "image" for item in zoomed))
+
+    def test_multiterminal_spice_sanity_checks_and_prompt_caching(self):
+        entries, netted = server._parse_spice_lines(
+            "X_IC201 VCC GND IN1 OUT1 AN6680\n"
+            "VR301 VCC WIPER GND 10k\n"
+            "R101 VCC VCC 100\n"
+            "Q101 GND GND GND NPN\n"
+        )
+        self.assertIn("IC201", netted)
+        self.assertIn("VR301", netted)
+        validated, warnings = server._validate_spice_entries(entries)
+        resolved = server._resolved_designators(validated)
+        self.assertIn("IC201", resolved)
+        self.assertIn("VR301", resolved)
+        self.assertNotIn("R101", resolved)
+        self.assertNotIn("Q101", resolved)
+        self.assertTrue(any("R101" in w for w in warnings))
+        self.assertTrue(any("Q101" in w for w in warnings))
+
+        # Verify ephemeral cache_control is attached when 3-tuple image has cache=True
+        client = Mock()
+        client.messages.create.return_value = SimpleNamespace(
+            stop_reason="end_turn", content=[SimpleNamespace(type="text", text="OK")],
+        )
+        server._vision_call(client, [("AAAA", "image/png", True), ("BBBB", "image/png")], "test")
+        sent_content = client.messages.create.call_args.kwargs["messages"][0]["content"]
+        self.assertEqual(sent_content[0].get("cache_control"), {"type": "ephemeral"})
+        self.assertNotIn("cache_control", sent_content[1])
+
+    def test_board_matching_uses_word_boundaries(self):
+        self.assertTrue(server._board_matches_section("P800", Path("01.md"), "# Power Supply (P800)"))
+        self.assertFalse(server._board_matches_section("P8", Path("01.md"), "# Power Supply (P800)"))
 
 
 if __name__ == "__main__":

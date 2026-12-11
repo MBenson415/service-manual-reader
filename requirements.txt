@@ -1,5 +1,7 @@
-PyMuPDF>=1.24.0
-anthropic>=0.40.0
-Pillow>=11.0.0
-numpy>=2.0.0
-opencv-python-headless>=4.10.0
+PyMuPDF>=2.2
+anthropic>=2.20.0
+Pillow>=13.0.0
+numpy>=2.5.0
+opencv-python-headless>=5.1.0
+pyobjc-framework-Vision>=13.0; sys_platform == "darwin"
+pyobjc-framework-Quartz>=13.0; sys_platform == "darwin"

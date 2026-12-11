@@ -1,35 +1,51 @@
-"""MCP server for service manual extraction and reading.
+"""MCP server for service manual extraction, search, and schematic reading.
 
 Tools:
-  - extract_manual: Convert a local PDF to structured markdown + images
-  - list_manuals: List already-extracted manuals
-    - list_downloads: List downloaded PDFs in the Schematics directory
-  - search_service_manual: Search the web for a service manual PDF
-    - download_service_manual: Download a manual PDF from a direct URL
-  - read_index: Read a manual's _index.md (TOC, metadata, cross-reference)
+  - extract_manual: Convert a local PDF to structured markdown + high-res images + local OCR
+  - list_manuals: List extracted manuals (with board/page/OCR summary)
+  - list_downloads: List downloaded PDFs in the Schematics directory
+  - search_service_manual: Search web + Internet Archive for a service manual PDF
+  - download_service_manual: Download a manual PDF from a direct URL
+  - read_index: Read a manual's _index.md (TOC, metadata, cross-reference, semiconductors)
   - read_section: Read a section's markdown + inline schematic images
-  - get_schematic: Get all schematic images + parts list for a board assembly
+  - search_manual: Full-text + designator + semiconductor search across markdown and OCR
+  - get_parts_list: Retrieve extracted parts list tables for a board assembly
+  - get_schematic: Get schematic images + parts list (with optional zoom/enhance/auto-rotate)
+  - locate_component: Pinpoint a designator on schematics and return zoomed upright crops (zero API cost)
   - analyze_schematic: Use Claude vision to interpret a schematic image
-  - cross_check_schematic: Compare schematic vs parts list to find unreadable components
-  - generate_netlist: Trace connections on a schematic and produce a SPICE netlist
+  - cross_check_schematic: Compare schematic vs parts list with local OCR + targeted vision crops
+  - generate_netlist: Trace connections on a schematic and produce a validated SPICE netlist
 """
+
+from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from urllib.parse import unquote, urlparse
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 import anthropic
-import httpx
-from mcp.server.fastmcp import FastMCP
+try:
+    import httpx2 as httpx
+except ImportError:
+    import httpx  # type: ignore
+
+try:
+    from mcp.server.mcpserver import MCPServer as _MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as _MCPServer  # type: ignore
+
 from mcp.types import ImageContent, TextContent
 from PIL import Image as PILImage
 
@@ -37,103 +53,265 @@ from PIL import Image as PILImage
 # Config
 # ---------------------------------------------------------------------------
 
-SCHEMATICS_DIR = Path("/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics")
+SCHEMATICS_DIR = Path(
+    os.environ.get(
+        "SERVICE_MANUAL_DIR",
+        "/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics",
+    )
+)
 MANUALS_DIR = SCHEMATICS_DIR
 CONVERT_SCRIPT = Path(__file__).resolve().parent.parent / "convert.py"
 
 sys.path.insert(0, str(CONVERT_SCRIPT.parent))
-from schematic_imaging import preprocess_image, preprocessing_enabled
+import ocr_engine
+from schematic_imaging import (
+    detect_content_bbox,
+    encode_image_for_vision,
+    map_bbox_from_rotated,
+    map_bbox_to_rotated,
+    preprocess_image,
+    preprocessing_enabled,
+    rotate_image_cw,
+)
 
-mcp = FastMCP("service-manual-reader")
+mcp = _MCPServer("service-manual-reader")
 
 _DOWNLOAD_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-    )
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/pdf,application/octet-stream,*/*;q=0.8",
 }
 
+_SEARCH_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+_TRUSTED_MANUAL_DOMAINS = (
+    "elektrotanya.com",
+    "hifiengine.com",
+    "manualslib.com",
+    "audioservicemanuals.com",
+    "archive.org",
+    "akdatabase.com",
+    "vintagehifi.nl",
+    "freeservicemanuals.info",
+    "eserviceinfo.com",
+    "manualsbase.com",
+)
+
 _MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024  # 200MB cap for safety
+
+_NAMED_REGIONS = {
+    "top-left": (0.0, 0.0, 0.55, 0.55),
+    "top-right": (0.45, 0.0, 1.0, 0.55),
+    "bottom-left": (0.0, 0.45, 0.55, 1.0),
+    "bottom-right": (0.45, 0.45, 1.0, 1.0),
+    "top": (0.0, 0.0, 1.0, 0.55),
+    "bottom": (0.0, 0.45, 1.0, 1.0),
+    "left": (0.0, 0.0, 0.55, 1.0),
+    "right": (0.45, 0.0, 1.0, 1.0),
+    "center": (0.2, 0.2, 0.8, 0.8),
+}
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _make_image_content(data: str, mime_type: str) -> ImageContent:
+    """Construct MCP ImageContent compatible with both MCP v2 (mime_type) and v1 (mimeType)."""
+    try:
+        return ImageContent(type="image", data=data, mime_type=mime_type)
+    except TypeError:
+        return ImageContent(type="image", data=data, mimeType=mime_type)  # type: ignore[call-arg]
+
+
+def _load_manifest(manual_dir: Path) -> dict | None:
+    manifest_path = manual_dir / "_manifest.json"
+    if not manifest_path.exists():
+        return None
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 def _find_manual_dir(manual_name: str) -> Path | None:
-    """Resolve a manual name to its directory, with fuzzy matching."""
+    """Resolve a manual name to its extracted directory, with fuzzy matching."""
     if not MANUALS_DIR.exists():
         return None
 
-    # Exact match
     exact = MANUALS_DIR / manual_name
     if exact.is_dir():
         return exact
 
-    # Case-insensitive / partial match
-    lower = manual_name.lower().replace(" ", "-")
-    for d in MANUALS_DIR.iterdir():
-        if d.is_dir() and (d.name.lower() == lower or lower in d.name.lower()):
+    lower = manual_name.lower().strip()
+    slug = re.sub(r"[\s_]+", "-", lower)
+    tokens = [t for t in re.split(r"[^a-z0-9]+", lower) if t]
+
+    candidates = [d for d in sorted(MANUALS_DIR.iterdir()) if d.is_dir()]
+    # Prefer extracted directories that contain _index.md or *.md
+    extracted = [d for d in candidates if (d / "_index.md").exists() or any(d.glob("*.md"))]
+    search_order = extracted + [d for d in candidates if d not in extracted]
+
+    for d in search_order:
+        d_low = d.name.lower()
+        if d_low == lower or d_low == slug:
             return d
+    for d in search_order:
+        d_low = d.name.lower()
+        if slug in d_low or lower in d_low:
+            return d
+    if tokens:
+        for d in search_order:
+            d_low = d.name.lower()
+            if all(tok in d_low for tok in tokens):
+                return d
     return None
 
 
-def _encode_image(path: Path, max_bytes: int = 700_000) -> ImageContent:
-    """Read an image, compress to JPEG, and resize to fit within max_bytes of base64 output."""
-    img = PILImage.open(path)
+def _sidecar_metadata(img_path: Path) -> dict:
+    try:
+        meta = json.loads(img_path.with_suffix(".text.json").read_text(encoding="utf-8"))
+        if meta.get("version") != 1:
+            return {}
+        if meta.get("image_sha256") != hashlib.sha256(img_path.read_bytes()).hexdigest():
+            return {}
+        return meta
+    except (OSError, ValueError, AttributeError):
+        return {}
 
-    # Convert to mode compatible with JPEG
+
+def _image_orientation(img_path: Path) -> int:
+    meta = _sidecar_metadata(img_path)
+    deg = meta.get("orientation", 0)
+    return int(deg) % 360 if isinstance(deg, (int, float)) and int(deg) % 90 == 0 else 0
+
+
+def _parse_region(region: str) -> tuple[float, float, float, float] | None:
+    """Parse a named region ('top-left', 'center') or 'x0,y0,x1,y1' normalized coordinates."""
+    r = region.strip().lower()
+    if not r:
+        return None
+    if r in _NAMED_REGIONS:
+        return _NAMED_REGIONS[r]
+    parts = [p.strip() for p in r.split(",")]
+    if len(parts) == 4:
+        try:
+            x0, y0, x1, y1 = [max(0.0, min(1.0, float(p))) for p in parts]
+            if x1 > x0 and y1 > y0:
+                return (x0, y0, x1, y1)
+        except ValueError:
+            pass
+    return None
+
+
+def _encode_image(
+    path: Path,
+    max_bytes: int = 700_000,
+    *,
+    enhance: bool = False,
+    auto_rotate: bool = False,
+    crop_box: tuple[float, float, float, float] | None = None,
+) -> ImageContent:
+    """Read an image, optionally crop/rotate/enhance, and compress to fit within max_bytes."""
+    with PILImage.open(path) as source:
+        img = source.copy()
+
+    if crop_box is not None:
+        w, h = img.size
+        x0, y0, x1, y1 = crop_box
+        left = max(0, min(w - 1, int(round(x0 * w))))
+        top = max(0, min(h - 1, int(round(y0 * h))))
+        right = max(left + 1, min(w, int(round(x1 * w))))
+        bottom = max(top + 1, min(h, int(round(y1 * h))))
+        img = img.crop((left, top, right, bottom))
+
+    if auto_rotate:
+        deg = _image_orientation(path)
+        if deg:
+            img = rotate_image_cw(img, deg)
+
+    if enhance:
+        img = preprocess_image(img)
+
     if img.mode not in ("L", "RGB"):
         img = img.convert("RGB")
 
-    # base64 is ~4/3 of raw bytes
     max_raw = int(max_bytes / 1.34)
 
-    # Try progressively smaller sizes until it fits
-    for max_dim in [1400, 1100, 800, 600]:
+    # Prefer lossless PNG for zoomed crops when it fits in budget (zero JPEG ringing on text!)
+    if crop_box is not None:
+        cropped_img = img
+        if max(cropped_img.size) > 1800:
+            ratio = 1800 / max(cropped_img.size)
+            cropped_img = cropped_img.resize(
+                (max(1, int(cropped_img.width * ratio)), max(1, int(cropped_img.height * ratio))),
+                PILImage.Resampling.LANCZOS,
+            )
+        buf = BytesIO()
+        cropped_img.save(buf, format="PNG", optimize=True)
+        if buf.tell() <= max_raw:
+            data = base64.standard_b64encode(buf.getvalue()).decode("ascii")
+            return _make_image_content(data, "image/png")
+
+    for max_dim in [1600, 1200, 900, 600]:
         if max(img.size) > max_dim:
             ratio = max_dim / max(img.size)
             resized = img.resize(
-                (int(img.width * ratio), int(img.height * ratio)),
-                PILImage.LANCZOS,
+                (max(1, int(img.width * ratio)), max(1, int(img.height * ratio))),
+                PILImage.Resampling.LANCZOS,
             )
         else:
             resized = img
 
         buf = BytesIO()
-        resized.save(buf, format="JPEG", quality=80, optimize=True)
+        resized.save(buf, format="JPEG", quality=84, optimize=True)
         if buf.tell() <= max_raw:
             data = base64.standard_b64encode(buf.getvalue()).decode("ascii")
-            return ImageContent(type="image", data=data, mimeType="image/jpeg")
+            return _make_image_content(data, "image/jpeg")
 
-    # Final fallback: very small
     ratio = 400 / max(img.size)
     resized = img.resize(
-        (int(img.width * ratio), int(img.height * ratio)),
-        PILImage.LANCZOS,
+        (max(1, int(img.width * ratio)), max(1, int(img.height * ratio))),
+        PILImage.Resampling.LANCZOS,
     )
     buf = BytesIO()
-    resized.save(buf, format="JPEG", quality=60, optimize=True)
+    resized.save(buf, format="JPEG", quality=65, optimize=True)
     data = base64.standard_b64encode(buf.getvalue()).decode("ascii")
-    return ImageContent(type="image", data=data, mimeType="image/jpeg")
+    return _make_image_content(data, "image/jpeg")
 
 
 def _find_section_file(manual_dir: Path, section: str) -> Path | None:
     """Find a section file by number (e.g. '37') or title substring."""
     section = section.strip()
 
-    # Try numeric prefix match: "37" → "37-*.md"
     if section.isdigit():
         prefix = "{:02d}-".format(int(section))
         for f in manual_dir.glob("{}*.md".format(prefix)):
             return f
 
-    # Try substring match on filename
     lower = section.lower().replace(" ", "-")
     for f in sorted(manual_dir.glob("*.md")):
         if f.name == "_index.md":
             continue
         if lower in f.name.lower():
+            return f
+
+    # Also match against markdown headings inside files
+    for f in sorted(manual_dir.glob("*.md")):
+        if f.name == "_index.md":
+            continue
+        first_line = f.read_text(encoding="utf-8", errors="ignore").splitlines()[:1]
+        if first_line and section.lower() in first_line[0].lower():
             return f
 
     return None
@@ -144,34 +322,97 @@ def _extract_image_refs(md_text: str) -> list[str]:
     return re.findall(r"!\[[^\]]*\]\(([^)]+\.png)\)", md_text)
 
 
-def _resolve_schematic_image(manual_name: str, board_id: str, page: int) -> tuple[Path | None, str]:
-    """Resolve a schematic image path from manual_name, board_id, and page number.
+def _board_matches_section(board_id: str, section_file: Path, text: str) -> bool:
+    """Match a board ID or schematic section name accurately without substring collisions."""
+    bid = board_id.upper().strip()
+    if not bid:
+        return False
+    if bid in {"ALL", "MAIN"}:
+        return True
+    # 1. Explicit board tag written by convert.py: **Board:** `AWH-046`
+    tag_match = re.search(r"\*\*Board:\*\*\s*`([^`]+)`", text, re.IGNORECASE)
+    if tag_match and tag_match.group(1).upper().strip() == bid:
+        return True
+    # 2. Word-boundary match in section title (first line) or filename
+    first_line = (text.splitlines()[0] if text else "").upper()
+    boundary_pat = re.compile(r"(?<![A-Z0-9])" + re.escape(bid) + r"(?![A-Z0-9])")
+    if boundary_pat.search(first_line) or boundary_pat.search(section_file.stem.upper()):
+        return True
+    # 3. Word-boundary match in body text
+    return boundary_pat.search(text.upper()) is not None
 
-    Returns (image_path, error_message). If image_path is None, error_message
-    explains what went wrong.
-    """
-    manual_dir = _find_manual_dir(manual_name)
-    if not manual_dir:
-        return None, "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
 
-    board_id_upper = board_id.upper().strip()
+def _collect_board_sections(manual_dir: Path, board_id: str) -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
+    """Return (schematic_sections, parts_list_sections) for a board or schematic name."""
+    bid = board_id.upper().strip()
+    schematic_files: list[tuple[Path, str]] = []
+    parts_list_files: list[tuple[Path, str]] = []
 
-    # Collect all images for this board assembly across section files
-    all_images = []
+    # Check manifest first for exact board assembly mapping
+    manifest = _load_manifest(manual_dir)
+    if manifest and bid not in {"ALL", "MAIN"}:
+        assemblies = manifest.get("assemblies", {})
+        matched_key = next((k for k in assemblies if k.upper() == bid), None)
+        if matched_key:
+            for entry in assemblies[matched_key]:
+                p = manual_dir / entry["file"]
+                if not p.exists():
+                    continue
+                txt = p.read_text(encoding="utf-8")
+                if entry.get("type") == "parts-list" or re.search(r"parts.list", p.name, re.IGNORECASE):
+                    parts_list_files.append((p, txt))
+                else:
+                    schematic_files.append((p, txt))
+            if schematic_files or parts_list_files:
+                return schematic_files, parts_list_files
+
+    # Scan markdown section files
     for f in sorted(manual_dir.glob("*.md")):
         if f.name == "_index.md":
             continue
         text = f.read_text(encoding="utf-8")
-        if board_id_upper not in text.upper():
+        is_parts = bool(re.search(r"parts.list", f.name, re.IGNORECASE)) or "`parts-list`" in text[:250]
+        is_schem = bool(re.search(r"schematic|block.diagram|circuit.board|wiring", f.name, re.IGNORECASE)) or "`schematic`" in text[:250]
+
+        if bid in {"ALL", "MAIN"}:
+            if is_parts:
+                parts_list_files.append((f, text))
+            elif is_schem:
+                schematic_files.append((f, text))
             continue
-        kind = "parts-list" if re.search(r"parts.list", f.name, re.IGNORECASE) else "schematic"
+
+        if not _board_matches_section(bid, f, text):
+            continue
+        if is_parts:
+            parts_list_files.append((f, text))
+        else:
+            schematic_files.append((f, text))
+
+    return schematic_files, parts_list_files
+
+
+def _resolve_schematic_image(manual_name: str, board_id: str, page: int) -> tuple[Path | None, str]:
+    """Resolve a schematic image path from manual_name, board_id, and page number."""
+    manual_dir = _find_manual_dir(manual_name)
+    if not manual_dir:
+        return None, "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
+
+    schematic_files, parts_list_files = _collect_board_sections(manual_dir, board_id)
+
+    all_images = []
+    for f, text in schematic_files:
         for img_name in _extract_image_refs(text):
             img_path = manual_dir / img_name
             if img_path.exists():
-                all_images.append((kind, img_name, img_path))
+                all_images.append(("schematic", img_name, img_path))
+    for f, text in parts_list_files:
+        for img_name in _extract_image_refs(text):
+            img_path = manual_dir / img_name
+            if img_path.exists():
+                all_images.append(("parts-list", img_name, img_path))
 
     if not all_images:
-        return None, "No images found for board assembly '{}'. Check the board ID in read_index.".format(board_id)
+        return None, "No images found for board assembly '{}'. Check the board ID in read_index (or pass board_id='ALL').".format(board_id)
 
     if page < 1 or page > len(all_images):
         listing = "Available images for {} ({} total):\n".format(board_id, len(all_images))
@@ -184,11 +425,7 @@ def _resolve_schematic_image(manual_name: str, board_id: str, page: int) -> tupl
 
 
 def _safe_filename(board_id: str) -> str:
-    """Convert a board ID to a filesystem-safe filename (no extension).
-
-    Matches the sanitisation in Swift CircuitCacheService.safeFilename(for:).
-    IDs like 'HT3035:B / 25C335B' become 'HT3035-B-25C335B'.
-    """
+    """Convert a board ID to a filesystem-safe filename (no extension)."""
     safe = board_id
     for ch in "/:\\ ":
         safe = safe.replace(ch, "-")
@@ -199,20 +436,26 @@ def _safe_filename(board_id: str) -> str:
 
 
 def _sanitize_name(text: str) -> str:
-    """Make user/input-derived strings safe for folder/file names."""
-    cleaned = text.strip()
+    """Make user/input-derived strings safe for folder/file names (blocks path traversal)."""
+    cleaned = text.strip().replace("..", "-")
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned.strip(" .")
 
 
-def _guess_download_filename(url: str, brand: str, model: str, filename: str) -> str:
+def _guess_download_filename(
+    url: str, brand: str, model: str, filename: str, content_disposition: str = "",
+) -> str:
     """Choose a safe PDF filename for a downloaded manual."""
     if filename.strip():
         base = _sanitize_name(filename)
     else:
+        cd_match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\r\n]+)"?', content_disposition, re.IGNORECASE)
+        cd_name = unquote(cd_match.group(1)).strip() if cd_match else ""
         path_name = Path(unquote(urlparse(url).path)).name
-        if path_name.lower().endswith(".pdf"):
+        if cd_name.lower().endswith(".pdf"):
+            base = _sanitize_name(cd_name)
+        elif path_name.lower().endswith(".pdf"):
             base = _sanitize_name(path_name)
         elif brand.strip() or model.strip():
             base = _sanitize_name("{} {} Service Manual.pdf".format(brand.strip(), model.strip()))
@@ -229,7 +472,6 @@ def _load_circuit_json(manual_dir: Path, board_id: str) -> dict | None:
     circuits_dir = manual_dir / "_circuits"
     if not circuits_dir.is_dir():
         return None
-    # Try sanitised filename first, then case-insensitive scan
     safe = _safe_filename(board_id.upper())
     target = circuits_dir / "{}.json".format(safe)
     if target.exists():
@@ -273,99 +515,128 @@ def _build_theory_context(circuit_data: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Tools
+# Manual Management & Reading Tools
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
-def extract_manual(pdf_path: str) -> str:
-    """Extract a PDF service manual into structured markdown and schematic images.
+def extract_manual(pdf_path: str, run_ocr: bool = True, vision_sections: bool = False) -> str:
+    """Extract a PDF service manual into structured markdown, high-res PNG schematics, and OCR indices.
 
-    Converts the PDF into section-based markdown files with embedded PNG
-    schematics, parts list tables, and an indexed table of contents.
-    Output goes to the Schematics directory under <manual-name>/.
+    Converts the PDF into section-based markdown files with embedded PNG schematics,
+    local OCR text/tables on scanned pages, positioned word sidecars (.text.json),
+    an indexed table of contents with semiconductor cross-references (_index.md),
+    and a machine-readable _manifest.json.
 
     Args:
         pdf_path: Absolute path to the PDF file on disk.
+        run_ocr: Run local offline OCR on scanned pages (default True).
+        vision_sections: Use Claude vision API instead of offline OCR for scanned section splitting.
     """
     pdf = Path(pdf_path).expanduser().resolve()
     if not pdf.exists():
         return "Error: File not found: {}".format(pdf)
-    if not pdf.suffix.lower() == ".pdf":
+    if pdf.suffix.lower() != ".pdf":
         return "Error: Not a PDF file: {}".format(pdf)
 
     MANUALS_DIR.mkdir(parents=True, exist_ok=True)
 
+    cmd = [sys.executable, str(CONVERT_SCRIPT), str(pdf), "--output-dir", str(MANUALS_DIR)]
+    if not run_ocr:
+        cmd.append("--no-ocr")
+    if vision_sections:
+        cmd.append("--vision-sections")
+
     try:
         result = subprocess.run(
-            [sys.executable, str(CONVERT_SCRIPT), str(pdf), "--output-dir", str(MANUALS_DIR)],
+            cmd,
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=600,
         )
         if result.returncode != 0:
-            return "Extraction failed:\n{}".format(result.stderr)
+            return "Extraction failed:\n{}".format(result.stderr or result.stdout)
         return result.stdout
     except subprocess.TimeoutExpired:
-        return "Error: Extraction timed out after 5 minutes."
+        return "Error: Extraction timed out after 10 minutes."
 
 
 @mcp.tool()
 def list_manuals() -> str:
-    """List all previously extracted service manuals in the Schematics directory.
+    """List all extracted service manuals in the Schematics directory.
 
-    Returns the manual names and their _index.md paths so you can read them.
+    Shows manual names, page/board/OCR metadata when available, and their _index.md paths.
     """
     if not MANUALS_DIR.exists():
         return "No manuals directory found. Extract a manual first."
 
-    manuals = []
+    extracted = []
+    pdf_only = []
     for d in sorted(MANUALS_DIR.iterdir()):
-        if d.is_dir():
-            index = d / "_index.md"
-            if index.exists():
-                manuals.append("- {} → {}".format(d.name, index))
+        if not d.is_dir() or d.name.startswith("."):
+            continue
+        index = d / "_index.md"
+        if index.exists():
+            manifest = _load_manifest(d)
+            if manifest:
+                stats = manifest.get("stats", {})
+                boards = len(manifest.get("assemblies", {}))
+                ocr_tag = stats.get("ocr_backend") or "none"
+                extracted.append("- {} ({} pages, {} boards, ocr={}) → {}".format(
+                    d.name, stats.get("total", "?"), boards, ocr_tag, index,
+                ))
             else:
-                manuals.append("- {} (no index)".format(d.name))
+                extracted.append("- {} → {}".format(d.name, index))
+        elif any(d.glob("*.pdf")):
+            pdfs = [p.name for p in sorted(d.glob("*.pdf"))]
+            pdf_only.append("- {}/ ({})".format(d.name, ", ".join(pdfs)))
 
-    if not manuals:
-        return "No extracted manuals found in {}".format(MANUALS_DIR)
+    if not extracted and not pdf_only:
+        return "No manuals found in {}".format(MANUALS_DIR)
 
-    return "Extracted manuals:\n" + "\n".join(manuals)
+    parts = []
+    if extracted:
+        parts.append("Extracted manuals ({}):\n{}".format(len(extracted), "\n".join(extracted)))
+    if pdf_only:
+        parts.append("\nDownloaded PDFs not yet extracted ({}):\n{}".format(len(pdf_only), "\n".join(pdf_only)))
+    return "\n".join(parts)
 
 
 @mcp.tool()
-def download_service_manual(url: str, brand: str = "", model: str = "", filename: str = "") -> str:
+def download_service_manual(
+    url: str,
+    brand: str = "",
+    model: str = "",
+    filename: str = "",
+    folder_name: str = "",
+) -> str:
     """Download a service manual PDF from a direct URL.
 
-    Saves the file to /Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/
-    Schematics/<Brand Model>/ and verifies that the downloaded content is
-    actually a PDF before keeping it.
+    Saves the file to Schematics/<Brand Model>/ (or Schematics/<folder_name>/)
+    and verifies that the downloaded content has PDF magic bytes before keeping it.
 
     Args:
         url: Direct URL to a PDF file.
-        brand: Optional manufacturer name (used for default filename).
-        model: Optional model number (used for default filename).
+        brand: Manufacturer name (used for folder and default filename).
+        model: Model number (used for folder and default filename).
         filename: Optional explicit output filename.
+        folder_name: Optional override for target folder under Schematics/.
     """
     if not re.match(r"^https?://", url.strip(), re.IGNORECASE):
         return "Error: URL must start with http:// or https://"
 
-    if not brand.strip() or not model.strip():
-        return "Error: Both brand and model are required. Folder format is '<Brand> <Model>'."
+    if not folder_name.strip() and (not brand.strip() or not model.strip()):
+        return "Error: Both brand and model are required (or specify folder_name). Folder format is '<Brand> <Model>'."
 
     SCHEMATICS_DIR.mkdir(parents=True, exist_ok=True)
 
-    folder_name = _sanitize_name("{} {}".format(brand.strip(), model.strip()))
-    target_folder = SCHEMATICS_DIR / folder_name
+    resolved_folder = _sanitize_name(folder_name.strip() or "{} {}".format(brand.strip(), model.strip()))
+    if not resolved_folder:
+        return "Error: Invalid folder name."
+    target_folder = SCHEMATICS_DIR / resolved_folder
     target_folder.mkdir(parents=True, exist_ok=True)
 
-    output_name = _guess_download_filename(url, brand, model, filename)
-    dest = target_folder / output_name
-
-    if dest.exists():
-        return "Already exists, not overwriting: {}".format(dest)
-
     total = 0
+    dest: Path | None = None
     try:
         with httpx.Client(follow_redirects=True, timeout=60.0, headers=_DOWNLOAD_HEADERS) as client:
             with client.stream("GET", url) as response:
@@ -373,6 +644,12 @@ def download_service_manual(url: str, brand: str = "", model: str = "", filename
                     return "Download failed: HTTP {}".format(response.status_code)
 
                 content_type = response.headers.get("Content-Type", "")
+                content_disp = response.headers.get("Content-Disposition", "")
+                output_name = _guess_download_filename(url, brand, model, filename, content_disp)
+                dest = target_folder / output_name
+
+                if dest.exists():
+                    return "Already exists, not overwriting: {}".format(dest)
 
                 first_chunk = b""
                 stream = response.iter_bytes(chunk_size=262_144)
@@ -383,7 +660,6 @@ def download_service_manual(url: str, brand: str = "", model: str = "", filename
                 if not first_chunk:
                     return "Download failed: empty response body"
 
-                # Require PDF magic bytes in first chunk to avoid saving HTML/login pages.
                 if b"%PDF" not in first_chunk[:1024]:
                     return (
                         "Not a PDF (Content-Type: {}). The URL may be a landing page "
@@ -402,7 +678,8 @@ def download_service_manual(url: str, brand: str = "", model: str = "", filename
                             return "Aborted: file exceeded {} MB cap.".format(_MAX_DOWNLOAD_BYTES // 1024 // 1024)
                         f.write(chunk)
     except Exception as exc:
-        dest.unlink(missing_ok=True)
+        if dest is not None:
+            dest.unlink(missing_ok=True)
         return "Download failed: {}: {}".format(type(exc).__name__, exc)
 
     size_mb = total / 1024 / 1024
@@ -438,11 +715,7 @@ def list_downloads() -> str:
 
 @mcp.tool()
 def read_index(manual_name: str) -> str:
-    """Read the full _index.md for a manual — TOC, metadata, and assembly cross-reference.
-
-    This is the first thing to read when working with a manual. It gives you
-    the complete table of contents, board assembly list, and cross-references
-    between schematics and parts lists.
+    """Read the full _index.md for a manual — TOC, metadata, board assemblies, and semiconductor index.
 
     Args:
         manual_name: Manual directory name (e.g. 'sx-750-service-manual').
@@ -464,7 +737,7 @@ def read_section(manual_name: str, section: str, text_only: bool = False) -> lis
     """Read a section's markdown text and optionally return associated schematic/diagram images.
 
     When text_only=True, returns just the markdown text (fast, no size limit issues).
-    When text_only=False, images are compressed to JPEG and included inline.
+    When text_only=False, images are compressed and included inline.
 
     Args:
         manual_name: Manual directory name (e.g. 'sx-750-service-manual').
@@ -497,9 +770,8 @@ def read_section(manual_name: str, section: str, text_only: bool = False) -> lis
         ) if image_refs else ""
         return [TextContent(type="text", text=md_text + note)]
 
-    result = [TextContent(type="text", text=md_text)]
+    result: list = [TextContent(type="text", text=md_text)]
 
-    # Calculate per-image budget to stay under ~950KB total
     text_size = len(md_text.encode("utf-8"))
     remaining = 950_000 - text_size
     num_images = sum(1 for img in image_refs if (manual_dir / img).exists())
@@ -508,24 +780,156 @@ def read_section(manual_name: str, section: str, text_only: bool = False) -> lis
     for img_name in image_refs:
         img_path = manual_dir / img_name
         if img_path.exists():
-            result.append(_encode_image(img_path, max_bytes=per_image))
+            result.append(_encode_image(img_path, max_bytes=per_image, auto_rotate=True))
 
     return result
 
 
 @mcp.tool()
-def get_schematic(manual_name: str, board_id: str, page: int = 0) -> list:
-    """Get schematic images and parts list for a board assembly.
+def search_manual(manual_name: str, query: str, max_results: int = 20) -> str:
+    """Search across all extracted markdown sections and OCR/PDF text sidecars in a manual.
 
-    Without a page number, returns the markdown text and lists available images.
-    With page=N, returns that specific image (compressed JPEG) plus the text.
+    Finds component designators (e.g. 'Q5', 'R19', 'IC201'), semiconductor part numbers
+    (e.g. '2SA798', 'AN6680', 'STV4H'), adjustment steps ('bias', 'idle current'),
+    voltages, and board IDs.
 
-    Call without page first to see what's available, then request specific pages.
+    Args:
+        manual_name: Manual directory name (partial matches accepted).
+        query: Search term or component designator (case-insensitive).
+        max_results: Maximum matches to return (default 20).
+    """
+    manual_dir = _find_manual_dir(manual_name)
+    if not manual_dir:
+        return "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
+
+    q = query.strip()
+    if not q:
+        return "Error: Search query cannot be empty."
+
+    # Use word boundaries for short designator-like queries so 'Q1' doesn't match 'Q101'
+    is_short_code = bool(re.fullmatch(r"[A-Za-z]{1,4}\d{1,4}[A-Za-z]?", q))
+    if is_short_code:
+        pattern = re.compile(r"(?<![A-Za-z0-9])" + re.escape(q) + r"(?![A-Za-z0-9])", re.IGNORECASE)
+    else:
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+
+    hits: list[str] = []
+
+    # 1. Search extracted markdown files (tables, prose, headers)
+    for md_file in sorted(manual_dir.glob("*.md")):
+        if md_file.name == "_index.md":
+            continue
+        lines = md_file.read_text(encoding="utf-8", errors="ignore").splitlines()
+        title = lines[0].lstrip("# ").strip() if lines else md_file.stem
+        current_page = ""
+        matched_lines = []
+        for line in lines[1:]:
+            page_m = re.match(r"^\*Page (\d+)\*$", line.strip())
+            if page_m:
+                current_page = page_m.group(1)
+                continue
+            if line.strip().startswith("!["):
+                continue
+            if pattern.search(line):
+                prefix = "p.{}: ".format(current_page) if current_page else ""
+                matched_lines.append("  - {}{}".format(prefix, line.strip()[:160]))
+        if matched_lines:
+            hits.append("### {} (`{}`)\n{}".format(title, md_file.name, "\n".join(matched_lines[:6])))
+            if len(hits) >= max_results:
+                break
+
+    # 2. Search positioned word sidecars (.text.json) for schematic/diagram hits not in markdown
+    sidecar_hits: list[str] = []
+    for sidecar in sorted(manual_dir.glob("*.text.json")):
+        if len(hits) + len(sidecar_hits) >= max_results:
+            break
+        try:
+            meta = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        words = meta.get("words", [])
+        matches = [w for w in words if pattern.search(w.get("text", ""))]
+        if matches:
+            img_name = sidecar.name.replace(".text.json", ".png")
+            page_num = meta.get("page", "?")
+            boxes = ", ".join(
+                "{} @ ({:.2f},{:.2f})".format(w["text"], w["bbox"][0], w["bbox"][1])
+                for w in matches[:4]
+            )
+            sidecar_hits.append("- `{}` (page {}): {}".format(img_name, page_num, boxes))
+
+    if not hits and not sidecar_hits:
+        return "No matches for '{}' in '{}'.".format(query, manual_dir.name)
+
+    out = ["# Search Results for `{}` in `{}`\n".format(query, manual_dir.name)]
+    if hits:
+        out.append("## Markdown Matches\n")
+        out.append("\n\n".join(hits))
+    if sidecar_hits:
+        out.append("\n## Positioned Schematic / Page OCR Matches\n")
+        out.append("\n".join(sidecar_hits))
+        if is_short_code:
+            out.append("\nTip: Call `locate_component(manual_name='{}', designator='{}')` for high-res zoomed crops.".format(
+                manual_dir.name, q.upper(),
+            ))
+    return "\n".join(out)
+
+
+@mcp.tool()
+def get_parts_list(manual_name: str, board_id: str = "") -> str:
+    """Return extracted parts list tables and semiconductor info for a board assembly (or entire manual).
+
+    Args:
+        manual_name: Manual directory name (partial matches accepted).
+        board_id: Optional board assembly ID (e.g. 'AWH-046', 'P800'). Omit to list all parts lists.
+    """
+    manual_dir = _find_manual_dir(manual_name)
+    if not manual_dir:
+        return "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
+
+    if board_id.strip():
+        _, parts_files = _collect_board_sections(manual_dir, board_id)
+    else:
+        parts_files = []
+        for f in sorted(manual_dir.glob("*.md")):
+            if f.name == "_index.md":
+                continue
+            txt = f.read_text(encoding="utf-8")
+            if re.search(r"parts.list|electrical.parts|miscellaneous.parts", f.name, re.IGNORECASE) or "`parts-list`" in txt[:250]:
+                parts_files.append((f, txt))
+
+    if not parts_files:
+        return "No parts list sections found for '{}' in '{}'.".format(board_id or "manual", manual_dir.name)
+
+    blocks = []
+    for f, txt in parts_files:
+        blocks.append("## {} (`{}`)\n\n{}".format(f.stem, f.name, txt))
+    return "\n\n---\n\n".join(blocks)
+
+
+@mcp.tool()
+def get_schematic(
+    manual_name: str,
+    board_id: str,
+    page: int = 0,
+    enhance: bool = False,
+    auto_rotate: bool = True,
+    region: str = "",
+) -> list:
+    """Get schematic images and parts list for a board assembly (or 'ALL' for boardless manuals).
+
+    Without a page number (page=0), returns the markdown text and lists available images.
+    With page=N, returns that specific image plus text. Use region='top-left', 'center',
+    or 'x0,y0,x1,y1' to return a high-resolution lossless zoom crop.
 
     Args:
         manual_name: Manual directory name (e.g. 'sx-750-service-manual').
-        board_id: Board assembly ID (e.g. 'AWH-046', 'AWR-099', 'AWE-073').
+        board_id: Board assembly ID (e.g. 'AWH-046', 'P800') or 'ALL' / section name.
         page: Image page number (1-based). 0 = text only with image listing.
+        enhance: Apply scan cleanup (shadow/bleed-through removal & despeckling).
+        auto_rotate: Automatically rotate sideways schematics upright using OCR orientation.
+        region: Optional zoom region ('top-left', 'top-right', 'bottom-left', 'bottom-right',
+                'center', 'top', 'bottom', 'left', 'right', or normalized 'x0,y0,x1,y1').
     """
     manual_dir = _find_manual_dir(manual_name)
     if not manual_dir:
@@ -534,31 +938,14 @@ def get_schematic(manual_name: str, board_id: str, page: int = 0) -> list:
             text="Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name),
         )]
 
-    board_id_upper = board_id.upper().strip()
-
-    # Find all section files that reference this board assembly
-    schematic_files = []
-    parts_list_files = []
-
-    for f in sorted(manual_dir.glob("*.md")):
-        if f.name == "_index.md":
-            continue
-        text = f.read_text(encoding="utf-8")
-        if board_id_upper not in text.upper():
-            continue
-
-        if re.search(r"parts.list", f.name, re.IGNORECASE):
-            parts_list_files.append((f, text))
-        else:
-            schematic_files.append((f, text))
+    schematic_files, parts_list_files = _collect_board_sections(manual_dir, board_id)
 
     if not schematic_files and not parts_list_files:
         return [TextContent(
             type="text",
-            text="No sections found for board assembly '{}'. Check the board ID in read_index.".format(board_id),
+            text="No sections found for board assembly '{}'. Check the board ID in read_index (or use board_id='ALL').".format(board_id),
         )]
 
-    # Collect all images in order with metadata
     all_images = []
     for f, text in schematic_files:
         for img_name in _extract_image_refs(text):
@@ -572,24 +959,23 @@ def get_schematic(manual_name: str, board_id: str, page: int = 0) -> list:
             if img_path.exists():
                 all_images.append(("parts-list", img_name, img_path))
 
-    result = []
+    result: list = []
 
-    # Build text content with section markdown
     for f, text in schematic_files:
         result.append(TextContent(type="text", text="## Schematic: {}\n\n{}".format(f.stem, text)))
     for f, text in parts_list_files:
         result.append(TextContent(type="text", text="## Parts List: {}\n\n{}".format(f.stem, text)))
 
-    # Add image index listing
     if all_images:
         listing = "\n---\n**Available images for {} ({} total):**\n".format(board_id, len(all_images))
-        for i, (kind, name, _) in enumerate(all_images, 1):
-            listing += "  page={}: {} ({})\n".format(i, name, kind)
+        for i, (kind, name, img_p) in enumerate(all_images, 1):
+            deg = _image_orientation(img_p)
+            rot_note = ", rotated {}° CW when viewed".format(deg) if deg else ""
+            listing += "  page={}: {} ({}{})\n".format(i, name, kind, rot_note)
         if page == 0:
-            listing += "\nUse page=N to view a specific image."
+            listing += "\nUse page=N to view a specific image (add enhance=True or region='top-left' to zoom)."
         result.append(TextContent(type="text", text=listing))
 
-    # If page requested, include that specific image
     if page > 0:
         if page > len(all_images):
             result.append(TextContent(
@@ -598,15 +984,155 @@ def get_schematic(manual_name: str, board_id: str, page: int = 0) -> list:
             ))
         else:
             _, img_name, img_path = all_images[page - 1]
-            result.append(_encode_image(img_path, max_bytes=800_000))
+            crop_box = _parse_region(region) if region else None
+            result.append(_encode_image(
+                img_path,
+                max_bytes=800_000,
+                enhance=enhance,
+                auto_rotate=auto_rotate,
+                crop_box=crop_box,
+            ))
 
     return result
 
 
-VISION_MODEL = os.environ.get("SCHEMATIC_VISION_MODEL", "claude-haiku-4-5-20251001")
-HARD_VISION_MODEL = os.environ.get("SCHEMATIC_HARD_MODEL", "claude-sonnet-4-5-20250929")
+@mcp.tool()
+def locate_component(
+    manual_name: str,
+    designator: str,
+    board_id: str = "",
+    padding: float = 0.14,
+    enhance: bool = True,
+    auto_rotate: bool = True,
+    max_crops: int = 3,
+) -> list:
+    """Locate a component designator on schematics and return zoomed high-res crops directly.
+
+    Uses positioned PDF text and local OCR sidecars (.text.json) — requires NO Anthropic API
+    calls. Returns matching parts-list entries plus upright, cleaned close-up image crops
+    centered on the component so you can read surrounding values and trace wires directly.
+
+    Args:
+        manual_name: Manual directory name (partial matches accepted).
+        designator: Component reference designator (e.g. 'Q5', 'R19', 'IC201', 'VR201').
+        board_id: Optional board ID to restrict search to one board's schematics.
+        padding: Normalized padding around the located component (default 0.14 = 14% of page).
+        enhance: Clean shadows/bleed-through/speckles on returned crops (default True).
+        auto_rotate: Rotate sideways schematics upright before returning crops (default True).
+        max_crops: Maximum zoomed crops to return (default 3).
+    """
+    manual_dir = _find_manual_dir(manual_name)
+    if not manual_dir:
+        return [TextContent(
+            type="text",
+            text="Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name),
+        )]
+
+    target = designator.strip().upper()
+    if not target:
+        return [TextContent(type="text", text="Error: designator cannot be empty.")]
+
+    pad = max(0.05, min(0.40, float(padding)))
+    token_re = re.compile(r"(?<![A-Z0-9])" + re.escape(target) + r"(?![A-Z0-9])", re.IGNORECASE)
+
+    if board_id.strip():
+        candidate_images = _board_schematic_images(manual_dir, board_id)
+    else:
+        candidate_images = sorted(manual_dir.glob("*.png"))
+
+    matches: list[tuple[float, Path, list[float], str]] = []
+    for img_path in candidate_images:
+        low_name = img_path.name.lower()
+        is_parts = "-parts-" in low_name or "parts-list" in low_name
+        is_schematic = "-schematic-" in low_name
+        is_adjustment = "-adjustment-" in low_name
+        meta = _sidecar_metadata(img_path)
+        for word in meta.get("words", []):
+            wtext = word.get("text", "").strip(".,:;()[]{}").upper()
+            if wtext == target or token_re.search(wtext):
+                score = (2.0 if wtext == target else 1.0)
+                if word.get("visible"):
+                    score += 1.0
+                if is_schematic:
+                    score += 2.5
+                elif is_adjustment:
+                    score += 1.2
+                elif not is_parts:
+                    score += 0.5
+                score += float(word.get("confidence", 0.5))
+                matches.append((score, img_path, word["bbox"], word.get("source", "ocr")))
+
+    # Also pull any matching parts-list rows from extracted markdown
+    parts_rows = []
+    for md_file in sorted(manual_dir.glob("*.md")):
+        if md_file.name == "_index.md":
+            continue
+        for line in md_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if "|" in line and token_re.search(line):
+                parts_rows.append("- `{}`: {}".format(md_file.name, line.strip()))
+
+    if not matches:
+        msg = "Designator '{}' was not found in .text.json sidecars for '{}'. ".format(target, manual_dir.name)
+        msg += "Re-extract with OCR enabled or use get_schematic(..., region=...) to inspect manually."
+        if parts_rows:
+            msg += "\n\nMatching parts list entries:\n" + "\n".join(parts_rows[:8])
+        return [TextContent(type="text", text=msg)]
+
+    matches.sort(key=lambda m: -m[0])
+    # Deduplicate overlapping hits on the same image
+    selected: list[tuple[Path, list[float], str]] = []
+    for _, img_path, bbox, src in matches:
+        cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+        if any(
+            p == img_path and abs((b[0] + b[2]) / 2 - cx) < 0.08 and abs((b[1] + b[3]) / 2 - cy) < 0.08
+            for p, b, _ in selected
+        ):
+            continue
+        selected.append((img_path, bbox, src))
+        if len(selected) >= max(1, min(6, max_crops)):
+            break
+
+    summary_lines = ["# Located `{}` in `{}` ({} crop(s))\n".format(target, manual_dir.name, len(selected))]
+    if parts_rows:
+        summary_lines.append("## Parts List References")
+        summary_lines.extend(parts_rows[:8])
+        summary_lines.append("")
+    summary_lines.append("## Schematic Crops")
+    for idx, (img_path, bbox, src) in enumerate(selected, 1):
+        summary_lines.append(
+            "{}. `{}` — center ({:.2f}, {:.2f}), source=`{}`".format(
+                idx, img_path.name, (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2, src,
+            )
+        )
+
+    result: list = [TextContent(type="text", text="\n".join(summary_lines))]
+    budget = max(250_000, 850_000 // max(len(selected), 1))
+    for img_path, bbox, _ in selected:
+        crop_box = (
+            max(0.0, bbox[0] - pad),
+            max(0.0, bbox[1] - pad),
+            min(1.0, bbox[2] + pad),
+            min(1.0, bbox[3] + pad),
+        )
+        result.append(_encode_image(
+            img_path,
+            max_bytes=budget,
+            enhance=enhance,
+            auto_rotate=auto_rotate,
+            crop_box=crop_box,
+        ))
+
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Vision Analysis Configuration & Helpers
+# ---------------------------------------------------------------------------
+
+VISION_MODEL = os.environ.get("SCHEMATIC_VISION_MODEL", "claude-haiku-5-5")
+HARD_VISION_MODEL = os.environ.get("SCHEMATIC_HARD_MODEL", "claude-sonnet-5-5")
 VISION_MAX_PX = 2000
-VISION_QUALITY = 85
+VISION_QUALITY = 88
 COVERAGE_TARGET = 95  # % coverage before we stop cropping
 CROP_GRIDS = [(2, 2), (3, 3)]  # progressive tile grids for higher-res passes
 
@@ -636,25 +1162,42 @@ flag uncertainty. Keep the analysis concise and practical for a technician \
 doing repair work."""
 
 
-def _image_to_base64(img_path: Path, enhance: bool = True) -> tuple[str, int, int]:
+def _image_to_base64(
+    img_path: Path, enhance: bool = True, auto_rotate: bool = False,
+) -> tuple[str, int, int]:
     """Load an image, resize for vision API, return (base64_data, width, height)."""
     with PILImage.open(img_path) as source:
-        img = preprocess_image(source) if enhance else source.copy()
-    if img.mode not in ("L", "RGB"):
-        img = img.convert("RGB")
+        img = source.copy()
+    if auto_rotate:
+        deg = _image_orientation(img_path)
+        if deg:
+            img = rotate_image_cw(img, deg)
+    if enhance:
+        img = preprocess_image(img)
+    data, _media_type, w, h = encode_image_for_vision(
+        img, max_px=VISION_MAX_PX, prefer_png=False, jpeg_quality=VISION_QUALITY,
+    )
+    return data, w, h
 
-    # Resize if too large for the vision API
-    if max(img.size) > VISION_MAX_PX:
-        ratio = VISION_MAX_PX / max(img.size)
-        img = img.resize(
-            (max(1, int(img.width * ratio)), max(1, int(img.height * ratio))),
-            PILImage.LANCZOS,
-        )
 
-    buf = BytesIO()
-    img.save(buf, format="JPEG", quality=VISION_QUALITY)
-    data = base64.standard_b64encode(buf.getvalue()).decode("ascii")
-    return data, img.width, img.height
+def _image_for_vision(
+    img_path: Path, enhance: bool = True, auto_rotate: bool = False,
+) -> tuple[str, str, int, int, int]:
+    """Load and encode a schematic image for Claude vision, preferring lossless PNG for sharp text.
+
+    Returns ``(base64_data, media_type, width, height, applied_rotation_cw)``.
+    """
+    with PILImage.open(img_path) as source:
+        img = source.copy()
+    deg = _image_orientation(img_path) if auto_rotate else 0
+    if deg:
+        img = rotate_image_cw(img, deg)
+    if enhance:
+        img = preprocess_image(img)
+    data, media_type, w, h = encode_image_for_vision(
+        img, max_px=VISION_MAX_PX, max_bytes=3_000_000, prefer_png=True, jpeg_quality=VISION_QUALITY,
+    )
+    return data, media_type, w, h, deg
 
 
 def _tile_boxes(width: int, height: int, grid: tuple[int, int], overlap: float = 0.10) -> list[tuple]:
@@ -674,33 +1217,30 @@ def _tile_boxes(width: int, height: int, grid: tuple[int, int], overlap: float =
 
 def _crop_image_tiles(
     img_path: Path, grid: tuple[int, int], overlap: float = 0.10,
-    enhance: bool = True,
+    enhance: bool = True, auto_rotate: bool = False,
 ) -> list[tuple[str, str]]:
-    """Split an image into tiles at full resolution for detailed scanning.
+    """Split an image into overlapping tiles at full resolution for detailed scanning.
 
-    Returns list of (base64_data, media_type) tuples, one per tile.
-    Tiles are capped at VISION_MAX_PX per side for the API.
+    Uses lossless PNG when under budget so tiny schematic designators have zero
+    JPEG compression artifacts.
     """
     with PILImage.open(img_path) as source:
         img = source.copy()
     if img.mode not in ("L", "RGB"):
         img = img.convert("RGB")
+    deg = _image_orientation(img_path) if auto_rotate else 0
 
     tiles = []
     for box in _tile_boxes(img.width, img.height, grid, overlap):
         tile = img.crop(box)
+        if deg:
+            tile = rotate_image_cw(tile, deg)
         if enhance:
             tile = preprocess_image(tile)
-        if max(tile.size) > VISION_MAX_PX:
-            ratio = VISION_MAX_PX / max(tile.size)
-            tile = tile.resize(
-                (max(1, int(tile.width * ratio)), max(1, int(tile.height * ratio))),
-                PILImage.LANCZOS,
-            )
-        buf = BytesIO()
-        tile.save(buf, format="JPEG", quality=VISION_QUALITY)
-        data = base64.standard_b64encode(buf.getvalue()).decode("ascii")
-        tiles.append((data, "image/jpeg"))
+        data, media_type, _, _ = encode_image_for_vision(
+            tile, max_px=VISION_MAX_PX, max_bytes=2_500_000, prefer_png=True, jpeg_quality=VISION_QUALITY,
+        )
+        tiles.append((data, media_type))
 
     return tiles
 
@@ -759,12 +1299,75 @@ def _save_circuit_json(manual_dir: Path, board_id: str, circuit: dict) -> Path:
     return destination
 
 
+def _component_centered_crops(
+    img_path: Path, targets: set[str], readings: dict, hard: bool = False,
+) -> list[tuple[int, list[tuple[str, str]], dict]]:
+    """Build tight, full-resolution crops centered on localized unresolved targets (from OCR/cache)."""
+    clusters: list[list[float]] = []
+    for target in sorted(targets):
+        for loc in readings.get(target, {}).get("evidence", []):
+            if loc.get("image") != img_path.name:
+                continue
+            bb = loc.get("bbox", [0, 0, 1, 1])
+            # Only use genuinely localized detections (not full-page [0,0,1,1] boxes)
+            if (bb[2] - bb[0]) > 0.30 or (bb[3] - bb[1]) > 0.30:
+                continue
+            pad = 0.14
+            box = [max(0.0, bb[0] - pad), max(0.0, bb[1] - pad), min(1.0, bb[2] + pad), min(1.0, bb[3] + pad)]
+            # Merge with an existing overlapping cluster if combined span stays tight (<= 0.42)
+            merged = False
+            for c in clusters:
+                if box[0] < c[2] and box[2] > c[0] and box[1] < c[3] and box[3] > c[1]:
+                    nx0, ny0, nx1, ny1 = min(c[0], box[0]), min(c[1], box[1]), max(c[2], box[2]), max(c[3], box[3])
+                    if (nx1 - nx0) <= 0.42 and (ny1 - ny0) <= 0.42:
+                        c[0], c[1], c[2], c[3] = nx0, ny0, nx1, ny1
+                        merged = True
+                        break
+            if not merged:
+                clusters.append(box)
+
+    if not clusters:
+        return []
+
+    deg = _image_orientation(img_path)
+    crops = []
+    with PILImage.open(img_path) as source:
+        w, h = source.size
+        for idx, box in enumerate(clusters):
+            px_box = (
+                max(0, int(round(box[0] * w))),
+                max(0, int(round(box[1] * h))),
+                min(w, int(round(box[2] * w))),
+                min(h, int(round(box[3] * h))),
+            )
+            if px_box[2] - px_box[0] < 16 or px_box[3] - px_box[1] < 16:
+                continue
+            raw_crop = source.crop(px_box)
+            if deg:
+                raw_crop = rotate_image_cw(raw_crop, deg)
+            enh_crop = preprocess_image(raw_crop)
+            e_data, e_mime, _, _ = encode_image_for_vision(enh_crop, max_px=VISION_MAX_PX, prefer_png=True)
+            if hard:
+                o_data, o_mime, _, _ = encode_image_for_vision(raw_crop, max_px=VISION_MAX_PX, prefer_png=True)
+                imgs = [(o_data, o_mime), (e_data, e_mime)]
+            else:
+                imgs = [(e_data, e_mime)]
+            evidence = {
+                "image": img_path.name,
+                "bbox": [round(c, 5) for c in box],
+                "source": "vision-focused",
+                "model": HARD_VISION_MODEL if hard else VISION_MODEL,
+            }
+            crops.append((idx, imgs, evidence))
+    return crops
+
+
 def _refinement_tiles(img_path: Path, grid: tuple[int, int], targets: set, readings: dict, hard: bool = False):
     with PILImage.open(img_path) as source:
         width, height = source.size
     boxes = _tile_boxes(width, height, grid)
-    enhanced = _crop_image_tiles(img_path, grid)
-    original = _crop_image_tiles(img_path, grid, enhance=False) if hard else []
+    enhanced = _crop_image_tiles(img_path, grid, auto_rotate=True)
+    original = _crop_image_tiles(img_path, grid, enhance=False, auto_rotate=True) if hard else []
     candidates = []
     for index, (left, top, right, bottom) in enumerate(boxes):
         box = [left / width, top / height, right / width, bottom / height]
@@ -814,22 +1417,24 @@ DIFFERENT node. A resistor always bridges two distinct nets.
 - Read transistor pin identities from the symbol; never infer pin order from layout.
 - When a wire runs from one component pin to another component pin, both pins \
 share the SAME node name. This is how you build nets.
-- Look for labeled voltage rails (VCC, VEE, +33V, -33V, GND) and use those \
-exact names. Trace rails across the full width of the schematic.
+- Look for labeled voltage rails (VCC, VEE, +33V, -33V, +41V, -41V, GND) and use \
+those exact names. Trace rails across the full width of the schematic.
 - For unlabeled junctions where wires meet, assign node names (n1, n2, n3...). \
 REUSE the same name for all pins that connect at that junction.
 - A bias resistor typically has one end on a drive/signal rail and the other \
 end on a transistor base — the two ends go to DIFFERENT nodes.
 
 FORMAT — one component per line, nothing else:
-  Resistors:     R807 node_end1 node_end2 820
-  Capacitors:    C807 node1 node2 470u
-  Electrolytic:  C809 node_plus node_minus 2200u
+  Resistors:      R807 node_end1 node_end2 820
+  Capacitors:     C807 node1 node2 470u
+  Electrolytic:   C809 node_plus node_minus 2200u
+  Potentiometer:  VR1 node_cw node_wiper node_ccw 100
   NPN transistor: Q_HB01 collector_node base_node emitter_node NPN
   PNP transistor: Q_HB05 collector_node base_node emitter_node PNP
-  Diode:         D801 anode_node cathode_node D
-  Connector:     X_J801 pin1_node pin2_node CONN
-  Inductor:      L801 node1 node2 value
+  Diode:          D801 anode_node cathode_node D
+  IC (multi-pin): X_IC201 pin1_node pin2_node ... AN6680
+  Connector:      X_J801 pin1_node pin2_node ... CONN
+  Inductor:       L801 node1 node2 value
 
 Start with a comment line: * SPICE Netlist: <board name>
 End with: .END
@@ -846,11 +1451,13 @@ specific components whose connections are incomplete:
 For each one you can see, trace its wire connections and write the SPICE line.
 
 FORMAT — one component per line:
-  Resistors:     R807 node1 node2 820
-  Capacitors:    C807 node1 node2 470u
+  Resistors:      R807 node1 node2 820
+  Capacitors:     C807 node1 node2 470u
+  Potentiometer:  VR1 cw wiper ccw 100
   NPN transistor: Q_HB01 collector base emitter NPN
   PNP transistor: Q_HB05 collector base emitter PNP
-  Connector:     X_J801 pin1_node pin2_node CONN
+  IC (multi-pin): X_IC201 p1 p2 ... PART
+  Connector:      X_J801 pin1_node pin2_node ... CONN
 
 Use named nets for labeled nodes (VCC, GND, signal names). Use n1, n2... for \
 unlabeled junctions. Append ? to uncertain node names.
@@ -861,18 +1468,15 @@ If none of the target components are visible, respond with: NONE_FOUND"""
 def analyze_schematic(manual_name: str, board_id: str, page: int) -> str:
     """Analyze a schematic image using Claude vision to identify components and trace signal paths.
 
-    Sends the schematic to Claude's vision model for expert interpretation.
-    Returns a structured analysis including circuit overview, key components,
-    signal path, power rails, and notable design features.
+    Sends an upright-rotated original + cleaned comparison view along with any
+    extracted PDF/OCR text context to Claude's vision model for expert interpretation.
 
     Requires ANTHROPIC_API_KEY environment variable.
 
     Args:
         manual_name: Manual directory name (e.g. 'sx-750-service-manual').
-                     Partial matches and spaces are accepted.
-        board_id: Board assembly ID (e.g. 'AWH-046', 'AWR-099', 'AWE-073').
-        page: Image page number (1-based). Use get_schematic with page=0 to
-              see available images first.
+        board_id: Board assembly ID (e.g. 'AWH-046', 'AWR-099', 'ALL').
+        page: Image page number (1-based). Use get_schematic with page=0 first.
     """
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
@@ -883,26 +1487,28 @@ def analyze_schematic(manual_name: str, board_id: str, page: int) -> str:
         return error
 
     try:
-        img_data, w, h = _image_to_base64(img_path)
-        original_data, _, _ = _image_to_base64(img_path, enhance=False)
+        enh_data, enh_mime, w, h, rot_deg = _image_for_vision(img_path, enhance=True, auto_rotate=True)
+        orig_data, orig_mime, _, _, _ = _image_for_vision(img_path, enhance=False, auto_rotate=True)
     except Exception as exc:
         return "Error loading image {}: {}".format(img_path.name, exc)
 
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, max_retries=3)
 
     try:
         analysis = _vision_call(
-            client, [(original_data, "image/jpeg"), (img_data, "image/jpeg")],
+            client,
+            [(orig_data, orig_mime), (enh_data, enh_mime)],
             _ANALYZE_PROMPT + _page_text_context(img_path)
             + "\nImages show the same page: original first, enhanced second. Verify fine junctions against the original.",
         )
     except Exception as exc:
         return "Vision API error: {}".format(exc)
 
+    rot_info = " | Rotated {}° CW".format(rot_deg) if rot_deg else ""
     header = "# Schematic Analysis: {} (board {}, page {})\n".format(
         img_path.name, board_id, page,
     )
-    header += "Image: {} x {} px | Model: {}\n\n".format(w, h, VISION_MODEL)
+    header += "Image: {} x {} px{} | Model: {}\n\n".format(w, h, rot_info, VISION_MODEL)
 
     return header + analysis
 
@@ -930,16 +1536,11 @@ _EXTRACT_SCHEMATIC_DESIGNATORS_PROMPT = """\
 List every component designator you can read on this schematic image.
 Include resistors (R), capacitors (C), transistors (Q), diodes (D), \
 inductors (L), ICs (IC), transformers (T), connectors (J/P), fuses (F), \
-and any other components with visible reference designators.
+potentiometers (VR), switches (S/SW), crystals (X), and any other components \
+with visible reference designators.
 
 Return one designator per line, nothing else. If a designator is partially \
-readable, include your best guess with a ? suffix (e.g. R80? or C8??).
-Example:
-R801
-R802
-C801
-Q801
-D80?"""
+readable, include your best guess with a ? suffix (e.g. R80? or C8??)."""
 
 
 def _find_parts_list_images(manual_dir: Path) -> list[Path]:
@@ -948,7 +1549,7 @@ def _find_parts_list_images(manual_dir: Path) -> list[Path]:
     for f in sorted(manual_dir.glob("*.md")):
         if f.name == "_index.md":
             continue
-        if not re.search(r"parts.list", f.name, re.IGNORECASE):
+        if not re.search(r"parts.list|electrical.parts", f.name, re.IGNORECASE):
             continue
         text = f.read_text(encoding="utf-8")
         for img_name in _extract_image_refs(text):
@@ -959,21 +1560,31 @@ def _find_parts_list_images(manual_dir: Path) -> list[Path]:
 
 
 def _vision_call(
-    client: anthropic.Anthropic | None, images: list[tuple[str, str]], prompt: str,
-    max_tokens: int = 4096, model: str | None = None,
+    client: anthropic.Anthropic | None,
+    images: list[tuple],
+    prompt: str,
+    max_tokens: int = 4096,
+    model: str | None = None,
 ) -> str:
     """Make a vision API call with one or more images and a text prompt.
 
-    images: list of (base64_data, media_type) tuples.
+    images: list of ``(base64_data, media_type)`` or ``(base64_data, media_type, cache_ephemeral)`` tuples.
+    When ``cache_ephemeral`` is truthy, attaches ephemeral prompt caching to avoid
+    re-processing repeated overview schematic pages across tile refinement calls.
     """
     if client is None:
         raise ValueError("ANTHROPIC_API_KEY not set. Required for vision analysis.")
     content = []
-    for data, media_type in images:
-        content.append({
+    for entry in images:
+        data, media_type = entry[0], entry[1]
+        cache_ephemeral = len(entry) > 2 and bool(entry[2])
+        block: dict = {
             "type": "image",
             "source": {"type": "base64", "media_type": media_type, "data": data},
-        })
+        }
+        if cache_ephemeral:
+            block["cache_control"] = {"type": "ephemeral"}
+        content.append(block)
     content.append({"type": "text", "text": prompt})
 
     response = client.messages.create(
@@ -990,12 +1601,18 @@ def _parse_designator_lines(text: str) -> tuple[set[str], set[str]]:
     """Parse vision output into confirmed and uncertain designator sets."""
     confirmed = set()
     uncertain = set()
-    for line in text.strip().splitlines():
-        line = line.strip()
+    for raw_line in text.strip().splitlines():
+        line = raw_line.strip()
         if not line or line.startswith("#") or line.startswith("*") or "NONE_FOUND" in line:
             continue
-        upper = line.upper()
-        if not re.fullmatch(r"[A-Z]{1,4}[\d?][A-Z\d?]*", upper):
+        # Strip markdown bullet / numbered list prefixes ("- R101", "1. R101")
+        line = re.sub(r"^(?:[-•]|\d+[.)])\s+", "", line).strip()
+        # Take first whitespace-delimited token (ignore trailing annotations like "(4.7k)")
+        token = line.split()[0].strip(",;:`") if line.split() else ""
+        if not token:
+            continue
+        upper = token.upper()
+        if not re.fullmatch(r"[A-Z]{1,4}[\d?][A-Z\d?-]*", upper):
             continue
         if "?" in upper:
             uncertain.add(upper)
@@ -1010,45 +1627,54 @@ def _compute_coverage(parts: set, found: set) -> float:
 
 
 def _page_words(img_path: Path) -> list[dict]:
-    try:
-        metadata = json.loads(img_path.with_suffix(".text.json").read_text(encoding="utf-8"))
-        if metadata.get("version") != 1:
-            return []
-        if metadata.get("image_sha256") != hashlib.sha256(img_path.read_bytes()).hexdigest():
-            return []
-        return metadata["words"] if isinstance(metadata.get("words"), list) else []
-    except (OSError, ValueError, AttributeError):
-        return []
+    meta = _sidecar_metadata(img_path)
+    words = meta.get("words")
+    return words if isinstance(words, list) else []
 
 
 def _native_designators(img_path: Path) -> dict[str, list[dict]]:
-    evidence = {}
+    evidence: dict[str, list[dict]] = {}
     for word in _page_words(img_path):
-        designator = word.get("text", "").strip(".,:;()").upper()
-        if word.get("visible") and re.fullmatch(r"[A-Z]{1,4}\d[A-Z0-9]*", designator):
+        designator = word.get("text", "").strip(".,:;()[]{}").upper()
+        if word.get("visible") and re.fullmatch(r"[A-Z]{1,4}\d[A-Z0-9-]*", designator):
             evidence.setdefault(designator, []).append({
                 "image": img_path.name, "bbox": word["bbox"], "source": "pdf-text",
             })
     return evidence
 
 
+def _ocr_location_hints(img_path: Path) -> dict[str, list[dict]]:
+    """Extract non-authoritative bounding-box hints from local OCR words for targeted cropping."""
+    hints: dict[str, list[dict]] = {}
+    for word in _page_words(img_path):
+        if word.get("visible"):
+            continue
+        if word.get("source") != "local-ocr":
+            continue
+        if float(word.get("confidence", 0.0)) < 0.45:
+            continue
+        designator = word.get("text", "").strip(".,:;()[]{}").upper()
+        if ocr_engine.is_valid_designator(designator):
+            hints.setdefault(designator, []).append({
+                "image": img_path.name, "bbox": word["bbox"], "source": "local-ocr",
+            })
+    return hints
+
+
 def _page_text_context(img_path: Path) -> str:
     words = _page_words(img_path)
     if not words:
         return ""
-    return "\nPDF text layer (may include faulty OCR; labels do not prove connections):\n" + " ".join(
+    return "\nPDF/OCR text layer (may include faulty OCR; labels do not prove connections):\n" + " ".join(
         word["text"] for word in words
     )[:12000]
 
 
 def _board_schematic_images(manual_dir: Path, board_id: str) -> list[Path]:
+    schematic_files, _ = _collect_board_sections(manual_dir, board_id)
     images = []
-    for section in sorted(manual_dir.glob("*.md")):
-        if section.name == "_index.md" or re.search(r"parts.list", section.name, re.IGNORECASE):
-            continue
-        text = section.read_text(encoding="utf-8")
-        if board_id.upper().strip() in text.upper():
-            images.extend(manual_dir / name for name in _extract_image_refs(text) if (manual_dir / name).exists())
+    for _section, text in schematic_files:
+        images.extend(manual_dir / name for name in _extract_image_refs(text) if (manual_dir / name).exists())
     return list(dict.fromkeys(images))
 
 
@@ -1075,21 +1701,27 @@ def _record_readings(readings: dict, confirmed: set, uncertain: set, targets: se
             entry["evidence"].append(evidence)
 
 
-# SPICE netlist line patterns
+# ---------------------------------------------------------------------------
+# SPICE Netlist Parsing, Merging & Electrical Sanity Validation
+# ---------------------------------------------------------------------------
+
 _SPICE_2TERM = re.compile(
     r"^([A-Z]\w*)\s+(\S+)\s+(\S+)\s+(\S+)$", re.IGNORECASE,
 )
 _SPICE_3TERM = re.compile(
-    r"^(Q\w*)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$", re.IGNORECASE,
+    r"^((?:Q|VR|U|IC|M|J)\w*)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$", re.IGNORECASE,
+)
+_SPICE_MULTITERM = re.compile(
+    r"^((?:X_|IC|U|T|RY|SW|S|J|CN)\w*)\s+((?:\S+\s+){2,})(\S+)$", re.IGNORECASE,
 )
 
 
-def _parse_spice_lines(text: str) -> tuple[list[dict], set[str]]:
-    """Parse SPICE netlist text from vision output.
+def _bare_designator(spice_name: str) -> str:
+    return re.sub(r"^[QX]_", "", spice_name.upper())
 
-    Returns (entries, netted_designators) where each entry is a dict:
-      {"raw": str, "designator": str, "nodes": list[str], "value": str}
-    """
+
+def _parse_spice_lines(text: str) -> tuple[list[dict], set[str]]:
+    """Parse SPICE netlist text from vision output (2-pin, 3-pin, and multi-pin ICs/connectors)."""
     entries = []
     netted = set()
 
@@ -1098,27 +1730,37 @@ def _parse_spice_lines(text: str) -> tuple[list[dict], set[str]]:
         if not line or line.startswith("*") or line.startswith(".") or "NONE_FOUND" in line:
             continue
 
-        # Try 3-terminal (transistor): Q_HB01 collector base emitter NPN
+        # Try 3-terminal (transistor / potentiometer / 3-pin regulator)
         m3 = _SPICE_3TERM.match(line)
         if m3:
             desig = m3.group(1).upper()
             nodes = [m3.group(2), m3.group(3), m3.group(4)]
             value = m3.group(5)
-            # Strip Q_ prefix to get bare designator for coverage tracking
-            bare = re.sub(r"^Q_", "", desig)
+            bare = _bare_designator(desig)
             entries.append({"raw": line, "designator": desig, "nodes": nodes, "value": value})
             if "?" not in " ".join(nodes + [value]):
                 netted.add(bare)
             continue
 
-        # Try 2-terminal: R807 node1 node2 820
+        # Try 2-terminal (R, C, L, D, F, 2-pin connector)
         m2 = _SPICE_2TERM.match(line)
         if m2:
             desig = m2.group(1).upper()
             nodes = [m2.group(2), m2.group(3)]
             value = m2.group(4)
-            # Strip X_ prefix for connectors
-            bare = re.sub(r"^X_", "", desig)
+            bare = _bare_designator(desig)
+            entries.append({"raw": line, "designator": desig, "nodes": nodes, "value": value})
+            if "?" not in " ".join(nodes + [value]):
+                netted.add(bare)
+            continue
+
+        # Try multi-terminal (ICs, multi-pin connectors, transformers, relays)
+        mm = _SPICE_MULTITERM.match(line)
+        if mm:
+            desig = mm.group(1).upper()
+            nodes = mm.group(2).split()
+            value = mm.group(3)
+            bare = _bare_designator(desig)
             entries.append({"raw": line, "designator": desig, "nodes": nodes, "value": value})
             if "?" not in " ".join(nodes + [value]):
                 netted.add(bare)
@@ -1127,9 +1769,55 @@ def _parse_spice_lines(text: str) -> tuple[list[dict], set[str]]:
     return entries, netted
 
 
+def _validate_spice_entries(entries: list[dict]) -> tuple[list[dict], list[str]]:
+    """Apply basic electrical sanity checks to vision-traced SPICE entries.
+
+    - Downgrades impossible self-shorted 2-pin passives (R/C/L/D with both ends on
+      the exact same resolved net) to uncertain ('?') so corrupt traces don't save.
+    - Downgrades transistors with all 3 pins shorted to the same net.
+    - Flags dangling single-pin internal nets as warnings for manual inspection.
+    """
+    validated = []
+    warnings = []
+    for entry in entries:
+        desig = entry["designator"]
+        bare = _bare_designator(desig)
+        nodes = list(entry["nodes"])
+        value = entry["value"]
+        prefix = re.match(r"^[A-Z]+", bare)
+        pstr = prefix.group() if prefix else ""
+
+        is_resolved = "?" not in " ".join(nodes + [value])
+        if is_resolved and len(nodes) == 2 and pstr in {"R", "C", "L", "D"} and nodes[0].upper() == nodes[1].upper():
+            flagged = [n.rstrip("?") + "?" for n in nodes]
+            validated.append(dict(entry, nodes=flagged, raw="{} {} {}".format(desig, " ".join(flagged), value)))
+            warnings.append("{}: both terminals traced to '{}' (impossible short — marked uncertain)".format(bare, nodes[0]))
+            continue
+        if is_resolved and len(nodes) == 3 and (desig.startswith("Q") or pstr == "Q") and len({n.upper() for n in nodes}) == 1:
+            flagged = [n.rstrip("?") + "?" for n in nodes]
+            validated.append(dict(entry, nodes=flagged, raw="{} {} {}".format(desig, " ".join(flagged), value)))
+            warnings.append("{}: all 3 transistor pins traced to '{}' (marked uncertain)".format(bare, nodes[0]))
+            continue
+        validated.append(entry)
+
+    # Check for dangling single-pin anonymous nets across resolved entries
+    net_counts: dict[str, list[str]] = defaultdict(list)
+    for entry in validated:
+        if "?" in " ".join(entry["nodes"] + [entry["value"]]):
+            continue
+        bare = _bare_designator(entry["designator"])
+        for n in entry["nodes"]:
+            net_counts[n].append(bare)
+    for net, comps in sorted(net_counts.items()):
+        if len(comps) == 1 and re.match(r"^(?:p\d+_)?n\d+$", net, re.IGNORECASE):
+            warnings.append("Net '{}' has only 1 connected pin ({}) — check schematic continuation".format(net, comps[0]))
+
+    return validated, warnings
+
+
 def _resolved_designators(entries: list[dict]) -> set[str]:
     return {
-        re.sub(r"^[QX]_", "", entry["designator"]) for entry in entries
+        _bare_designator(entry["designator"]) for entry in entries
         if "?" not in " ".join(entry["nodes"] + [entry["value"]])
     }
 
@@ -1149,9 +1837,9 @@ def _scope_spice_entries(entries: list[dict], scope: str, tile: bool = False) ->
 
 
 def _merge_spice_entries(existing: list[dict], incoming: list[dict]) -> list[dict]:
-    merged = {re.sub(r"^[QX]_", "", entry["designator"]): entry for entry in existing}
+    merged = {_bare_designator(entry["designator"]): entry for entry in existing}
     for entry in incoming:
-        designator = re.sub(r"^[QX]_", "", entry["designator"])
+        designator = _bare_designator(entry["designator"])
         previous = merged.get(designator)
         if previous and _resolved_designators([previous]):
             if not _resolved_designators([entry]):
@@ -1166,30 +1854,28 @@ def _merge_spice_entries(existing: list[dict], incoming: list[dict]) -> list[dic
 
 
 def _spice_entries_to_standalone_json(entries: list[dict], board_id: str, manual_name: str) -> dict:
-    """Build a complete circuit JSON from SPICE entries alone (no pre-existing circuit data).
-
-    Creates component definitions from the SPICE entries and builds a net list.
-    """
-    # Infer component type from designator prefix
+    """Build a complete circuit JSON from SPICE entries alone."""
     PREFIX_TYPE = {
         "R": "resistor", "C": "capacitor", "L": "inductor",
-        "D": "diode", "Q": "transistor", "T": "transformer",
+        "D": "diode", "ZD": "diode", "Q": "transistor", "T": "transformer",
         "F": "fuse", "VR": "potentiometer", "TR": "transformer",
+        "IC": "ic", "U": "ic", "J": "connector", "CN": "connector",
+        "S": "switch", "SW": "switch", "RY": "relay", "X": "crystal",
     }
 
-    # Build components and node map
     components = {}
     node_map: dict[str, list[tuple[str, str]]] = {}
 
     for entry in entries:
-        bare = re.sub(r"^[QX]_", "", entry["designator"])
+        bare = _bare_designator(entry["designator"])
         if bare not in components:
-            # Determine type from prefix
             prefix = re.match(r"^[A-Z]+", bare)
             comp_type = PREFIX_TYPE.get(prefix.group() if prefix else "", "component")
             pin_ids = [str(i + 1) for i in range(len(entry["nodes"]))]
             if comp_type == "transistor" and len(pin_ids) == 3:
                 pin_ids = ["C", "B", "E"]
+            elif comp_type == "potentiometer" and len(pin_ids) == 3:
+                pin_ids = ["1", "W", "3"]
             components[bare] = {
                 "designator": bare,
                 "type": comp_type,
@@ -1202,11 +1888,9 @@ def _spice_entries_to_standalone_json(entries: list[dict], board_id: str, manual
         for i, node_name in enumerate(entry["nodes"]):
             pin_id = pin_ids[i] if i < len(pin_ids) else str(i + 1)
             node_map.setdefault(node_name, []).append((bare, pin_id))
-            # Set netID on pin
             if i < len(comp["pins"]):
                 comp["pins"][i]["netID"] = node_name
 
-    # Build nets
     nets = []
     for node_name, connections in sorted(node_map.items()):
         nets.append({
@@ -1227,12 +1911,7 @@ def _spice_entries_to_standalone_json(entries: list[dict], board_id: str, manual
 
 
 def _spice_to_circuit_json(entries: list[dict], circuit_data: dict) -> dict:
-    """Update a circuit JSON's nets array with vision-extracted SPICE data.
-
-    Builds a new nets array from SPICE entries. Preserves existing component
-    metadata and functional blocks from circuit_data.
-    """
-    # Build node -> [(componentID, pinID)] mapping from SPICE entries
+    """Update a circuit JSON's nets array with vision-extracted SPICE data."""
     node_map: dict[str, list[tuple[str, str]]] = {}
 
     circuit_data = json.loads(json.dumps(circuit_data))
@@ -1241,7 +1920,6 @@ def _spice_to_circuit_json(entries: list[dict], circuit_data: dict) -> dict:
     existing = {component["designator"].upper() for component in components}
     components.extend(component for component in generated["components"] if component["designator"].upper() not in existing)
 
-    # Map of component designators to their pin info from circuit_data
     comp_pins = {}
     for c in circuit_data.get("components", []):
         comp_pins[c["designator"].upper()] = [p["id"] for p in c.get("pins", [])]
@@ -1249,18 +1927,13 @@ def _spice_to_circuit_json(entries: list[dict], circuit_data: dict) -> dict:
             pin["netID"] = ""
 
     for entry in entries:
-        bare = re.sub(r"^[QX]_", "", entry["designator"])
+        bare = _bare_designator(entry["designator"])
         pins = comp_pins.get(bare, [])
         if len(entry["nodes"]) == 3 and set(pins) == {"C", "B", "E"}:
             pins = ["C", "B", "E"]
 
         for i, node_name in enumerate(entry["nodes"]):
-            # Determine pin ID — use known pins if available, else positional
-            if i < len(pins):
-                pin_id = pins[i]
-            else:
-                pin_id = str(i + 1)
-
+            pin_id = pins[i] if i < len(pins) else str(i + 1)
             node_map.setdefault(node_name, []).append((bare, pin_id))
             for component in components:
                 if component["designator"].upper() == bare:
@@ -1268,41 +1941,68 @@ def _spice_to_circuit_json(entries: list[dict], circuit_data: dict) -> dict:
                         if pin["id"] == pin_id:
                             pin["netID"] = node_name
 
-    # Build nets array
     nets = []
     for node_name, connections in sorted(node_map.items()):
-        net = {
+        nets.append({
             "id": node_name,
             "connectedPins": [
                 {"componentID": comp_id, "pinID": pin_id}
                 for comp_id, pin_id in connections
             ],
-        }
-        nets.append(net)
+        })
 
     result = dict(circuit_data)
     result["nets"] = nets
     return result
 
 
+# ---------------------------------------------------------------------------
+# Cross-Check & Netlist Tools
+# ---------------------------------------------------------------------------
+
+def _extract_local_parts_for_board(manual_dir: Path, board_id: str, parts_list_images: list[Path]) -> tuple[set[str], list[str]]:
+    """Extract parts-list designators from local OCR/native markdown tables if already extracted."""
+    _, parts_sections = _collect_board_sections(manual_dir, board_id)
+    if not parts_sections:
+        return set(), []
+    allowed_names = {p.name for p in parts_list_images}
+    found: set[str] = set()
+    matched_imgs: list[str] = []
+    for _sec_file, text in parts_sections:
+        sec_imgs = [img for img in _extract_image_refs(text) if img in allowed_names]
+        if not sec_imgs:
+            continue
+        # Only trust structured markdown tables written by convert.py's OCR/table extractor
+        table_lines = [ln for ln in text.splitlines() if ln.strip().startswith("|") and not re.match(r"^\|\s*---", ln.strip())]
+        if len(table_lines) < 3:
+            continue
+        for ln in table_lines:
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            if not cells or not cells[0]:
+                continue
+            first_tok = cells[0].split()[0].upper()
+            if ocr_engine.is_valid_designator(first_tok):
+                found.add(first_tok)
+        if found:
+            matched_imgs.extend(sec_imgs)
+    return found, list(dict.fromkeys(matched_imgs))
+
+
 @mcp.tool()
 def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int = 0, refresh: bool = False) -> str:
     """Cross-check a schematic against its parts list to find unreadable components.
 
-    Extracts component designators from the parts list and the schematic using
-    vision, compares the two, then automatically crops the schematic into
-    higher-resolution tiles and re-scans for any missing designators. Repeats
-    with overlapping grids and bounded stronger-model retries. Readings are
-    cached with source hashes; confirmed labels do not verify connectivity.
+    Combines local OCR/PDF text localization with progressive lossless vision crops
+    (component-centered crops + overlapping tile grids) and bounded stronger-model
+    retries. Readings are cached with source hashes; confirmed labels do not verify
+    electrical connectivity.
 
-    Requires ANTHROPIC_API_KEY environment variable.
+    Requires ANTHROPIC_API_KEY environment variable when uncached vision reads are needed.
 
     Args:
-        manual_name: Manual directory name (e.g. 'pdf-marantz-2250-service-manual').
-                     Partial matches and spaces are accepted.
-        board_id: Board assembly ID (e.g. 'P800', 'AWH-046').
-        parts_list_page: PDF page number of the parts list for this board.
-                         0 = auto-detect by scanning all parts list pages.
+        manual_name: Manual directory name (e.g. 'sx-750-service-manual').
+        board_id: Board assembly ID (e.g. 'AWH-046', 'P800', 'ALL').
+        parts_list_page: PDF page number of the parts list for this board (0 = auto-detect).
         refresh: Ignore cached readings and recheck the source images.
     """
     api_key = os.environ.get("ANTHROPIC_API_KEY")
@@ -1311,11 +2011,11 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
     if not manual_dir:
         return "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
 
-    client = anthropic.Anthropic(api_key=api_key) if api_key else None
-    pass_log = []  # track what happened at each pass
+    client = anthropic.Anthropic(api_key=api_key, max_retries=3) if api_key else None
+    pass_log = []
     schematic_images = _board_schematic_images(manual_dir, board_id)
     if not schematic_images:
-        return "No schematic images found for board '{}'. Check the board ID.".format(board_id)
+        return "No schematic images found for board '{}'. Check the board ID (or use board_id='ALL').".format(board_id)
     circuit_data = _load_circuit_json(manual_dir, board_id) or {}
 
     # --- Step 1: Extract designators from parts list ---
@@ -1342,62 +2042,81 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
     parts_designators = set(cache.get("partsDesignators", []))
     matched_pages = list(cache.get("matchedPages", []))
     parts_complete = True
-    if not cache and client is None:
-        return "Error: ANTHROPIC_API_KEY not set. Required to read uncached parts lists."
 
-    for pl_path in ([] if cache else parts_list_images):
-        try:
-            img_data, _, _ = _image_to_base64(pl_path)
-        except Exception as exc:
-            parts_complete = False
-            pass_log.append("Parts list {}: {}".format(pl_path.name, exc))
-            continue
+    # Try local extracted markdown parts tables before spending Vision API calls
+    if not cache and not refresh and parts_list_page == 0:
+        local_parts, local_pages = _extract_local_parts_for_board(manual_dir, board_id, parts_list_images)
+        if local_parts:
+            parts_designators |= local_parts
+            matched_pages.extend(local_pages)
+            pass_log.append("Extracted {} parts list designators locally from markdown tables.".format(len(local_parts)))
 
-        prompt = _EXTRACT_PARTS_LIST_PROMPT.format(board_id.upper(), board_id.upper()) + _page_text_context(pl_path)
-        try:
-            result = _vision_call(client, [(img_data, "image/jpeg")], prompt, max_tokens=2048)
-        except Exception as exc:
-            parts_complete = False
-            pass_log.append("Parts list {}: {}".format(pl_path.name, exc))
-            continue
+    if not parts_designators:
+        if client is None:
+            return "Error: ANTHROPIC_API_KEY not set. Required to read uncached parts lists."
+        for pl_path in parts_list_images:
+            try:
+                img_data, img_mime, _, _, _ = _image_for_vision(pl_path, enhance=True, auto_rotate=True)
+            except Exception as exc:
+                parts_complete = False
+                pass_log.append("Parts list {}: {}".format(pl_path.name, exc))
+                continue
 
-        if "NO_MATCH" in result:
-            continue
+            prompt = _EXTRACT_PARTS_LIST_PROMPT.format(board_id.upper(), board_id.upper()) + _page_text_context(pl_path)
+            try:
+                result = _vision_call(client, [(img_data, img_mime)], prompt, max_tokens=2048)
+            except Exception as exc:
+                parts_complete = False
+                pass_log.append("Parts list {}: {}".format(pl_path.name, exc))
+                continue
 
-        matched_pages.append(pl_path.name)
-        confirmed, uncertain = _parse_designator_lines(result)
-        if uncertain or not confirmed:
-            parts_complete = False
-        parts_designators |= confirmed
+            if "NO_MATCH" in result:
+                continue
+
+            matched_pages.append(pl_path.name)
+            confirmed, uncertain = _parse_designator_lines(result)
+            if uncertain or not confirmed:
+                parts_complete = False
+            parts_designators |= confirmed
 
     if not parts_designators:
         return "Could not find parts for board '{}' in {} parts list page(s). Try specifying parts_list_page.".format(
             board_id, len(parts_list_images),
         ) + "\n" + "\n".join(pass_log)
 
-    # --- Pass 1: Full image scan ---
+    # --- Pass 1: Seed from cache, native visible PDF text, and local OCR location hints ---
     readings = cache.get("designators", {})
     schematic_designators = {name for name, entry in readings.items() if entry["status"] == "confirmed"}
     uncertain_designators = set(cache.get("uncertainReadings", []))
     pass_log.append("Reused {} cached confirmed labels.".format(len(schematic_designators)))
+    ocr_hints_count = 0
     for sch_path in schematic_images:
         for designator, evidence in _native_designators(sch_path).items():
             for source in evidence:
                 _record_readings(readings, {designator}, set(), parts_designators, source)
             schematic_designators.add(designator)
-    pass_log.append("Cache + visible PDF text: {} labels found.".format(len(schematic_designators)))
+        for designator, hints in _ocr_location_hints(sch_path).items():
+            if designator in parts_designators and designator not in schematic_designators:
+                entry = readings.setdefault(designator, {"status": "missing", "evidence": []})
+                for h_ev in hints:
+                    if h_ev not in entry["evidence"]:
+                        entry["evidence"].append(h_ev)
+                        ocr_hints_count += 1
+    pass_log.append("Cache + visible PDF text: {} labels found ({} OCR location hints).".format(
+        len(schematic_designators), ocr_hints_count,
+    ))
 
     for sch_path in schematic_images:
         missing = parts_designators - schematic_designators
         if not missing or client is None:
             break
         try:
-            img_data, _, _ = _image_to_base64(sch_path)
+            img_data, img_mime, _, _, _ = _image_for_vision(sch_path, enhance=True, auto_rotate=True)
         except Exception:
             continue
         try:
             result = _vision_call(
-                client, [(img_data, "image/jpeg")],
+                client, [(img_data, img_mime)],
                 _TARGETED_DESIGNATOR_PROMPT.format("\n".join(sorted(missing))), max_tokens=4096,
             )
         except Exception as exc:
@@ -1415,6 +2134,35 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
     pass_log.append("Pass 1 (full image): found {}/{}, coverage {:.0f}%".format(
         len(parts_designators & schematic_designators), len(parts_designators), coverage,
     ))
+
+    # --- Pass 1.5: Component-centered focused crops using OCR/prior bounding boxes ---
+    if coverage < COVERAGE_TARGET and still_missing and client is not None:
+        focused_found = set()
+        for sch_path in schematic_images:
+            if not still_missing:
+                break
+            for _, crop_images, evidence in _component_centered_crops(sch_path, still_missing, readings, hard=False):
+                if not still_missing:
+                    break
+                prompt = _TARGETED_DESIGNATOR_PROMPT.format("\n".join(sorted(still_missing)))
+                try:
+                    result = _vision_call(client, crop_images, prompt, max_tokens=2048, model=VISION_MODEL)
+                except Exception as exc:
+                    pass_log.append("Focused crop {}: {}".format(sch_path.name, exc))
+                    continue
+                confirmed, uncertain = _parse_designator_lines(result)
+                _record_readings(readings, confirmed, uncertain, parts_designators, evidence)
+                for d in confirmed:
+                    if d in still_missing:
+                        schematic_designators.add(d)
+                        still_missing.discard(d)
+                        focused_found.add(d)
+                uncertain_designators |= uncertain
+        if focused_found:
+            coverage = _compute_coverage(parts_designators, schematic_designators)
+            pass_log.append("Focused OCR-guided crops: +{} new ({}), coverage {:.0f}%".format(
+                len(focused_found), ", ".join(sorted(focused_found)), coverage,
+            ))
 
     # --- Pass 2+: Progressive higher-resolution tile crops ---
     hard_calls = 0
@@ -1490,7 +2238,6 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
     if client is None and still_missing:
         pass_log.append("ANTHROPIC_API_KEY not set; unresolved readings need a vision retry.")
 
-    # --- Final cross-reference ---
     found = parts_designators & schematic_designators
     remaining_missing = parts_designators - schematic_designators
 
@@ -1506,7 +2253,6 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
         if not matched:
             still_missing_final.add(m)
 
-    # --- Build report ---
     lines = []
     lines.append("# Cross-Check: {} schematic vs parts list".format(board_id))
     lines.append("")
@@ -1530,7 +2276,7 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
     lines.append("")
 
     if still_missing_final:
-        by_type = {}
+        by_type: dict[str, list[str]] = {}
         for d in sorted(still_missing_final):
             prefix = re.match(r"[A-Z]+", d)
             key = prefix.group() if prefix else "OTHER"
@@ -1562,21 +2308,17 @@ def cross_check_schematic(manual_name: str, board_id: str, parts_list_page: int 
 
 @mcp.tool()
 def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) -> str:
-    """Trace connections on a schematic and produce a SPICE netlist.
+    """Trace connections on a schematic and produce a validated SPICE netlist.
 
-    Uses Claude vision to read the schematic image and trace wires between
-    components. Circuit theory from _circuits/<board_id>.json (component types,
-    functional blocks, descriptions) is provided as context to improve accuracy.
-
-    Automatically crops the schematic into higher-resolution tiles and re-scans
-    for components whose connections could not be determined on the first pass.
+    Uses Claude vision with upright orientation, lossless PNG encoding, prompt-cached
+    overview pages, component-centered crops, overlapping tile refinement, multi-terminal
+    SPICE parsing, and electrical sanity checks (short/dangling-net detection).
 
     Requires ANTHROPIC_API_KEY environment variable.
 
     Args:
-        manual_name: Manual directory name (e.g. 'pdf-marantz-2250-service-manual').
-                     Partial matches and spaces are accepted.
-        board_id: Board assembly ID (e.g. 'P800', 'P700').
+        manual_name: Manual directory name (e.g. 'sx-750-service-manual').
+        board_id: Board assembly ID (e.g. 'AWH-046', 'P800', 'ALL').
         save_json: If True, write the updated circuit JSON to _circuits/<board_id>.json.
     """
     api_key = os.environ.get("ANTHROPIC_API_KEY")
@@ -1588,10 +2330,9 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
         return "Manual '{}' not found. Use list_manuals to see available manuals.".format(manual_name)
 
     def _progress(msg):
-        """Emit progress to stderr so the Swift app can display it."""
         print(msg, file=sys.stderr, flush=True)
 
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, max_retries=3)
     pass_log = []
 
     # --- Step 1: Gather context ---
@@ -1599,7 +2340,6 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
     circuit_data = _load_circuit_json(manual_dir, board_id)
     theory_context = _build_theory_context(circuit_data) if circuit_data else ""
 
-    # Known component designators from circuit JSON
     known_components = set()
     if circuit_data:
         for c in circuit_data.get("components", []):
@@ -1609,9 +2349,8 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
         _progress("No existing circuit data — will create from scratch")
 
     schematic_images = _board_schematic_images(manual_dir, board_id)
-
     if not schematic_images:
-        return "No schematic images found for board '{}'. Check the board ID.".format(board_id)
+        return "No schematic images found for board '{}'. Check the board ID (or use board_id='ALL').".format(board_id)
 
     _progress("Found {} schematic image(s) for {}".format(len(schematic_images), board_id))
     cache = _cached_readings(circuit_data, schematic_images)
@@ -1620,7 +2359,14 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
         for designator, evidence in _native_designators(sch_path).items():
             for source in evidence:
                 _record_readings(readings, {designator}, set(), set(), source)
-    known_components |= set(cache.get("partsDesignators", [])) | set(readings)
+        for designator, hints in _ocr_location_hints(sch_path).items():
+            entry = readings.setdefault(designator, {"status": "missing", "evidence": []})
+            for h_ev in hints:
+                if h_ev not in entry["evidence"]:
+                    entry["evidence"].append(h_ev)
+    known_components |= set(cache.get("partsDesignators", [])) | {
+        name for name, entry in readings.items() if entry.get("status") != "missing"
+    }
     if readings:
         label_context = "\n".join("{}: {}".format(name, entry["status"]) for name, entry in sorted(readings.items()))
         theory_context += "\nPrior label readings (not verified connections):\n" + label_context
@@ -1634,26 +2380,26 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
     for i, sch_path in enumerate(schematic_images):
         _progress("Pass 1: Analyzing image {}/{} ({})...".format(i + 1, len(schematic_images), sch_path.name))
         try:
-            img_data, _, _ = _image_to_base64(sch_path)
-            original_data, _, _ = _image_to_base64(sch_path, enhance=False)
+            enh_data, enh_mime, _, _, _ = _image_for_vision(sch_path, enhance=True, auto_rotate=True)
+            orig_data, orig_mime, _, _, _ = _image_for_vision(sch_path, enhance=False, auto_rotate=True)
         except Exception:
             continue
 
         prompt = _NETLIST_EXTRACTION_PROMPT.format(theory_context) + _page_text_context(sch_path)
         prompt += "\nImages show the same page: original first, enhanced second. Only trace visible wires, not expected circuit topology."
         try:
-            result = _vision_call(client, [(original_data, "image/jpeg"), (img_data, "image/jpeg")], prompt, max_tokens=4096)
+            result = _vision_call(client, [(orig_data, orig_mime), (enh_data, enh_mime)], prompt, max_tokens=4096)
         except Exception as exc:
             pass_log.append("Pass 1: Vision error on {}: {}".format(sch_path.name, exc))
             _progress("Pass 1: Vision error on {}: {}".format(sch_path.name, exc))
             continue
 
-        entries, netted = _parse_spice_lines(result)
+        entries, _ = _parse_spice_lines(result)
         all_entries = _merge_spice_entries(all_entries, _scope_spice_entries(entries, "p{}".format(i + 1)))
         netted_designators = _resolved_designators(all_entries)
         _progress("Pass 1: Found {} connections so far".format(len(all_entries)))
 
-    known_components |= {re.sub(r"^[QX]_", "", entry["designator"]) for entry in all_entries}
+    known_components |= {_bare_designator(entry["designator"]) for entry in all_entries}
     coverage = _compute_coverage(known_components, netted_designators) if known_components else 0
     still_missing = known_components - netted_designators
     pass1_msg = "Pass 1 (full image): netted {}/{} components, coverage {:.0f}%".format(
@@ -1664,7 +2410,7 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
     pass_log.append(pass1_msg)
     _progress(pass1_msg)
 
-    # --- Pass 2+: Progressive tile crop refinement ---
+    # --- Pass 2+: Progressive tile crop refinement (with prompt-cached overview) ---
     _progress("Step 3/4: Tile refinement passes ({} missing)...".format(len(still_missing)))
     hard_calls = 0
     passes = [(grid, False) for grid in CROP_GRIDS] + [(CROP_GRIDS[-1], True)]
@@ -1682,7 +2428,7 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
         for image_index, sch_path in enumerate(schematic_images, 1):
             try:
                 tiles = list(_refinement_tiles(sch_path, grid, still_missing, readings, hard=hard))
-                overview_data, _, _ = _image_to_base64(sch_path, enhance=False)
+                overview_data, overview_mime, _, _, _ = _image_for_vision(sch_path, enhance=False, auto_rotate=True)
             except Exception:
                 continue
 
@@ -1705,15 +2451,21 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
                 if hard:
                     hard_calls += 1
                 try:
-                    result = _vision_call(client, [(overview_data, "image/jpeg")] + tile_images, prompt, max_tokens=2048, model=model)
+                    result = _vision_call(
+                        client,
+                        [(overview_data, overview_mime, True)] + tile_images,
+                        prompt,
+                        max_tokens=2048,
+                        model=model,
+                    )
                 except Exception as exc:
                     pass_log.append("{} crop: {}".format(model, exc))
                     continue
 
-                entries, netted = _parse_spice_lines(result)
+                entries, _ = _parse_spice_lines(result)
                 entries = _scope_spice_entries(entries, "p{}_g{}_t{}".format(image_index, grid_idx, tile_idx), tile=True)
                 for entry in entries:
-                    bare = re.sub(r"^[QX]_", "", entry["designator"])
+                    bare = _bare_designator(entry["designator"])
                     if bare in still_missing:
                         all_entries = _merge_spice_entries(all_entries, [entry])
                         if _resolved_designators([entry]):
@@ -1732,6 +2484,12 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
 
     pass_log.append("Stronger-model calls: {}/{}".format(hard_calls, _hard_call_budget()))
 
+    # --- Electrical sanity validation ---
+    all_entries, sanity_warnings = _validate_spice_entries(all_entries)
+    netted_designators = _resolved_designators(all_entries)
+    still_missing = known_components - netted_designators
+    coverage = _compute_coverage(known_components, netted_designators) if known_components else 0
+
     # --- Save updated JSON ---
     _progress("Step 4/4: Saving circuit JSON...")
     json_saved = False
@@ -1741,7 +2499,6 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
             if circuit_data:
                 updated = _spice_to_circuit_json(resolved_entries, circuit_data)
             else:
-                # No pre-existing circuit — build a minimal one from SPICE entries
                 updated = _spice_entries_to_standalone_json(resolved_entries, board_id, manual_dir.name)
             out_path = _save_circuit_json(manual_dir, board_id, updated)
             json_saved = True
@@ -1778,6 +2535,12 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
         report.append("- Circuit JSON updated: `_circuits/{}.json`".format(_safe_filename(board_id.upper())))
     report.append("")
 
+    if sanity_warnings:
+        report.append("## Sanity Check Warnings")
+        for w in sanity_warnings:
+            report.append("- {}".format(w))
+        report.append("")
+
     if still_missing:
         report.append("## Unresolved Components")
         for d in sorted(still_missing):
@@ -1792,30 +2555,46 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
     return "\n".join(report)
 
 
+# ---------------------------------------------------------------------------
+# Web & Internet Archive Manual Search
+# ---------------------------------------------------------------------------
+
+def _rank_manual_url(url: str) -> int:
+    """Rank search results: direct PDFs and trusted audio archives first."""
+    low = url.lower()
+    score = 0
+    if low.endswith(".pdf") or ".pdf?" in low:
+        score += 30
+    for idx, dom in enumerate(_TRUSTED_MANUAL_DOMAINS):
+        if dom in low:
+            score += 20 - min(idx, 10)
+            break
+    if "service" in low or "manual" in low or "schematic" in low:
+        score += 5
+    return score
+
+
 @mcp.tool()
 async def search_service_manual(brand: str, model: str) -> str:
-    """Search the web for a service manual PDF given a brand and model.
+    """Search the web and Internet Archive for a service manual PDF given a brand and model.
 
-    Returns download links and sources found for the service manual.
-    Use extract_manual afterwards to convert a downloaded PDF.
+    Prioritizes direct PDF links and trusted vintage audio archives (ElektroTanya,
+    HiFiEngine, ManualsLib, Archive.org, AudioServiceManuals).
 
     Args:
-        brand: Equipment brand/manufacturer (e.g. Pioneer, Marantz, Sony).
-        model: Model number (e.g. SX-750, 2270, STR-6800SD).
+        brand: Equipment brand/manufacturer (e.g. Pioneer, Marantz, Sony, Technics).
+        model: Model number (e.g. SX-750, 2270, SL-1200MK2).
     """
     query = "{} {} service manual PDF filetype:pdf".format(brand, model)
-    alt_query = "{} {} service manual download".format(brand, model)
+    alt_query = "{} {} service manual schematic".format(brand, model)
 
-    results = []
+    results: list[tuple[str, str]] = []
 
-    async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
+    async with httpx.AsyncClient(follow_redirects=True, timeout=15.0, headers=_SEARCH_HEADERS) as client:
+        # 1. DuckDuckGo HTML search
         for q in [query, alt_query]:
             try:
-                resp = await client.get(
-                    "https://html.duckduckgo.com/html/",
-                    params={"q": q},
-                    headers={"User-Agent": "ServiceManualReader/1.0"},
-                )
+                resp = await client.get("https://html.duckduckgo.com/html/", params={"q": q})
                 if resp.status_code == 200:
                     links = re.findall(
                         r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.+?)</a>',
@@ -1824,18 +2603,37 @@ async def search_service_manual(brand: str, model: str) -> str:
                     for url, title in links[:10]:
                         actual = re.search(r"uddg=([^&]+)", url)
                         if actual:
-                            from urllib.parse import unquote
                             url = unquote(actual.group(1))
-                        title = re.sub(r"<[^>]+>", "", title).strip()
-                        if title and url:
+                        title = html.unescape(re.sub(r"<[^>]+>", "", title)).strip()
+                        if title and url and url.startswith("http"):
                             results.append((title, url))
             except Exception:
                 pass
 
+        # 2. Internet Archive structured JSON API (reliable, zero-CAPTCHA fallback)
+        try:
+            ia_q = '("{}" AND "{}" AND (manual OR schematic OR service))'.format(
+                brand.replace('"', ""), model.replace('"', ""),
+            )
+            resp = await client.get(
+                "https://archive.org/advancedsearch.php",
+                params={"q": ia_q, "fl[]": ["identifier", "title"], "rows": "6", "output": "json"},
+            )
+            if resp.status_code == 200:
+                docs = resp.json().get("response", {}).get("docs", [])
+                for doc in docs:
+                    ident = doc.get("identifier")
+                    title = doc.get("title") or ident
+                    if ident:
+                        results.append(("[Archive.org] {}".format(title), "https://archive.org/details/{}".format(ident)))
+        except Exception:
+            pass
+
     if not results:
         return (
             "No results found. Try searching manually for:\n"
-            '  "{} {} service manual PDF"'.format(brand, model)
+            '  "{} {} service manual PDF"\n'
+            "Recommended archives: elektrotanya.com, hifiengine.com, manualslib.com, archive.org".format(brand, model)
         )
 
     seen = set()
@@ -1845,17 +2643,21 @@ async def search_service_manual(brand: str, model: str) -> str:
             seen.add(url)
             unique.append((title, url))
 
+    unique.sort(key=lambda item: -_rank_manual_url(item[1]))
+
     lines = [
         "Search results for {} {} service manual:".format(brand, model),
         "",
     ]
-    for i, (title, url) in enumerate(unique[:10], 1):
-        lines.append("{}. {}".format(i, title))
+    for i, (title, url) in enumerate(unique[:12], 1):
+        tag = " [PDF]" if url.lower().endswith(".pdf") else ""
+        lines.append("{}. {}{}".format(i, title, tag))
         lines.append("   {}".format(url))
         lines.append("")
 
     lines.append(
-        "Download the PDF, then use extract_manual with the file path to convert it."
+        "Use download_service_manual(url=..., brand='{}', model='{}') for direct PDF links, "
+        "then extract_manual(pdf_path=...) to convert.".format(brand, model)
     )
     return "\n".join(lines)
 

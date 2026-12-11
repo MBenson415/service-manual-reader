@@ -18,10 +18,11 @@ This installs everything: Quick Action, MCP server, and dependencies. Restart Cl
 
 Given a service manual PDF, the converter produces:
 
-- **Structured markdown** per section (specs, schematics, adjustments, parts lists)
-- **PNG schematics** per board/assembly at 200 DPI (legible component designators)
-- **Assembly cross-reference** linking schematics ↔ parts lists ↔ adjustments
-- **Metadata** with model info and board assembly numbers
+- **Structured markdown** per section (specs, schematics, adjustments, reconstructed parts-list tables)
+- **Adaptive high-resolution PNG schematics** up to 300 DPI (preserving native scan sharpness while capping oversized PDF pages)
+- **Offline local OCR** (Apple Vision on macOS Neural Engine, Tesseract 5 CLI fallback) with 2-column table reconstruction, multi-angle schematic label detection, and automatic orientation detection
+- **Assembly & semiconductor cross-references** in `_index.md` plus a machine-readable `_manifest.json`
+- **Positioned `.text.json` word sidecars** for instant component lookup and zero-API-cost schematic cropping
 
 ```
 /Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/sx-750-service-manual/
@@ -39,13 +40,17 @@ Given a service manual PDF, the converter produces:
 
 ## Claude Desktop (MCP)
 
-After install, Claude Desktop has these manual-management tools:
+After install, Claude Desktop has these tools:
 
-- **search_service_manual** — "Find me the Pioneer SX-750 service manual"
-- **download_service_manual** — "Download this direct PDF URL into a Brand+Model folder in Schematics"
-- **extract_manual** — "Extract the PDF at ~/Downloads/SX-750.pdf"
-- **list_manuals** — "What manuals do I have extracted?"
-- **list_downloads** — "Show all downloaded PDFs in Schematics"
+- **search_service_manual** — Search web + Internet Archive for a service manual PDF
+- **download_service_manual** — Download a direct PDF URL into `<Brand Model>` in Schematics
+- **extract_manual** — Convert a PDF into markdown, high-res PNGs, local OCR, and `_manifest.json`
+- **list_manuals** / **list_downloads** — Browse extracted manuals (with page/board/OCR counts) and PDFs
+- **read_index** / **read_section** / **get_parts_list** — Read TOC, sections, and extracted parts tables
+- **search_manual** — Full-text + designator + semiconductor search across markdown and OCR sidecars
+- **get_schematic** — View schematics by board ID or `ALL` (supports `enhance`, `auto_rotate`, and `region` zoom)
+- **locate_component** — Pinpoint a designator via OCR/PDF sidecars and return high-res upright crops directly (zero API cost)
+- **analyze_schematic** / **cross_check_schematic** / **generate_netlist** — Vision-powered analysis, label coverage verification, and validated SPICE netlists
 
 ## CLI Usage
 
@@ -80,20 +85,23 @@ Then add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ## Reading Difficult Scans
 
-- Small-angle deskew, adaptive local contrast, and light sharpening are applied to vision inputs. Original PNGs are never overwritten; analysis and hard retries include original views for comparison. Cleanup cannot reconstruct missing details.
-- Crop passes overlap by 10%, include all edge pixels, and prioritize regions located by earlier readings. Unresolved labels/connections get a bounded stronger-model pass even when cheaper passes make no progress.
-- Extraction keeps schematic images on text-bearing pages and writes positioned PDF words in adjacent `.text.json` files. Visible text seeds label identification; hidden OCR is advisory. Re-extract older manuals to enable this feature.
-- `cross_check_schematic` saves per-designator `confirmed`, `uncertain`, or `missing` readings in `_circuits/<BOARD_ID>.json`, with image/crop evidence and source hashes. Unchanged sources reuse those readings; `refresh=true` forces a new check. Partial parts-list reads are retried.
-- `generate_netlist` uses those labels to target unresolved connections. Label confidence is not electrical verification. Uncertain connections remain commented-out drafts and are excluded from saved connectivity.
+- Adaptive scan classification automatically applies the right cleanup per scan type: illumination normalization + bleed-through suppression for flatbed grayscale scans, isolated-speckle removal for 1-bit scans (preserving solder dots), horizontal+vertical deskew, and zero distortion on clean digital renders. Original PNGs are never overwritten; analysis and hard retries include original views for comparison.
+- Local offline OCR (`ocr_engine.py`, Apple Vision on macOS with Tesseract 5 CLI fallback) detects sideways 90° schematics, runs overlapping multi-angle tile OCR on dense schematics, reconstructs 2-column parts-list Markdown tables, and indexes semiconductor part numbers into `_index.md` and `_manifest.json`.
+- Vision passes prefer lossless grayscale PNG under budget (eliminating JPEG ringing around tiny designators), auto-rotate sideways schematics upright, use ephemeral prompt caching on repeated overview pages, run component-centered OCR-guided crops before overlapping 2×2/3×3 grids, and escalate unresolved targets to a bounded stronger-model pass.
+- Extraction keeps schematic images on text-bearing pages, detects invisible PDF OCR layers (`render_mode=3`) accurately, and writes positioned PDF/OCR words in adjacent `.text.json` files. Re-extract older manuals to enable local OCR and `_manifest.json`.
+- `cross_check_schematic` saves per-designator `confirmed`, `uncertain`, or `missing` readings in `_circuits/<BOARD_ID>.json`, with image/crop evidence and source hashes. Unchanged sources reuse those readings; `refresh=true` forces a new check.
+- `generate_netlist` supports 2-pin, 3-pin, and multi-pin ICs/connectors, validates against impossible self-shorts and dangling internal nets, and keeps uncertain connections commented out and excluded from saved connectivity.
 
 Set these environment variables in the MCP server's `env` configuration or CLI environment:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SCHEMATIC_PREPROCESS` | `1` | Set to `0` to disable scan cleanup. |
-| `SCHEMATIC_VISION_MODEL` | `claude-haiku-4-5-20251001` | Base vision model, including section detection. |
-| `SCHEMATIC_HARD_MODEL` | `claude-sonnet-4-5-20250929` | Stronger model for unresolved crop retries. |
+| `SCHEMATIC_OCR` | `auto` | Local OCR backend: `auto` (Apple Vision on macOS, else Tesseract), `vision`, `tesseract`, or `0`/`off`. |
+| `SCHEMATIC_VISION_MODEL` | `claude-haiku-5-5` | Base vision model, including section detection. |
+| `SCHEMATIC_HARD_MODEL` | `claude-sonnet-5-5` | Stronger model for unresolved crop retries. |
 | `SCHEMATIC_MAX_HARD_CALLS` | `4` | Maximum hard-model calls per cross-check/netlist invocation; `0` disables escalation, maximum `20`. |
+| `SERVICE_MANUAL_DIR` | `.../Benchmark Audio Repair/Schematics` | Optional override for the shared Schematics storage directory. |
 
 Vision requests use your Anthropic account and incur API charges. Tests mock those requests and do not spend API credits. The hard-call cap does not limit base-model calls. Restart the MCP client after changing configuration.
 
