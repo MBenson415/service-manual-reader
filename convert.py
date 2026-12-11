@@ -24,7 +24,7 @@ from PIL import Image
 
 from schematic_imaging import preprocess_image
 
-DEFAULT_OUTPUT_DIR = Path("/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics")
+DEFAULT_OUTPUT_DIR = Path("/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics")
 
 # ---------------------------------------------------------------------------
 # Helpers

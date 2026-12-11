@@ -32,7 +32,7 @@ if "mcp" not in globals():
         mcp = _MCPStub()
 
 SCHEMATICS_DIR = Path(
-    "/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics"
+    "/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics"
 )
 
 # Some manual-hosting sites reject the default urllib user agent.

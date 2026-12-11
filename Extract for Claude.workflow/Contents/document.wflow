@@ -61,9 +61,9 @@
 					<key>COMMAND_STRING</key>
 					<string>export PATH="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin:$PATH"
 
-SCRIPT_DIR="$HOME/Desktop/Code/service-manual-reader"
-OUTPUT_DIR="/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics"
-PYTHON="$SCRIPT_DIR/mcp-server/.venv/bin/python"
+SCRIPT_DIR="/Code/service-manual-reader"
+OUTPUT_DIR="/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics"
+PYTHON="$HOME/.venvs/service-manual-reader/bin/python"
 if [[ ! -x "$PYTHON" ]]; then
 	PYTHON="python3"
 fi

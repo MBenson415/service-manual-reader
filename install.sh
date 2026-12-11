@@ -8,6 +8,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SERVICES_DIR="$HOME/Library/Services"
 CLAUDE_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
 UV_PATH="$HOME/.local/bin/uv"
+# Keep the venv outside iCloud-synced folders: offloaded ("dataless") files
+# make imports so slow that Claude Desktop times out on initialize.
+VENV_DIR="$HOME/.venvs/service-manual-reader"
 
 echo "=== Service Manual Reader Installer ==="
 echo ""
@@ -24,7 +27,7 @@ echo "[2/3] Installing Python dependencies..."
 if command -v "$UV_PATH" &>/dev/null; then
     echo "  Using uv..."
     cd "$SCRIPT_DIR/mcp-server"
-    "$UV_PATH" sync 2>&1 | tail -1
+    UV_PROJECT_ENVIRONMENT="$VENV_DIR" "$UV_PATH" sync --frozen 2>&1 | tail -1
 else
     echo "  uv not found, using pip..."
     pip3 install -r "$SCRIPT_DIR/requirements.txt" 2>&1 | tail -1
@@ -48,8 +51,8 @@ api_key = os.environ.get('ANTHROPIC_API_KEY', '')
 if api_key:
     env_block['ANTHROPIC_API_KEY'] = api_key
 server_config = {
-    'command': '$UV_PATH',
-    'args': ['--directory', '$SCRIPT_DIR/mcp-server', 'run', 'main.py']
+    'command': '$VENV_DIR/bin/python',
+    'args': ['$SCRIPT_DIR/mcp-server/main.py']
 }
 if env_block:
     server_config['env'] = env_block
@@ -65,8 +68,8 @@ print('  ✓ MCP server added to Claude Desktop config')
         echo ""
         echo '  "mcpServers": {'
         echo '    "service-manual-reader": {'
-        echo "      \"command\": \"$UV_PATH\","
-        echo "      \"args\": [\"--directory\", \"$SCRIPT_DIR/mcp-server\", \"run\", \"main.py\"]"
+        echo "      \"command\": \"$VENV_DIR/bin/python\","
+        echo "      \"args\": [\"$SCRIPT_DIR/mcp-server/main.py\"]"
         echo '    }'
         echo '  }'
     fi
@@ -83,6 +86,6 @@ echo "  Finder:  Right-click PDF → Quick Actions → Extract for Claude"
 echo "  Claude:  Ask Claude to 'search for the Pioneer SX-750 service manual'"
 echo "  CLI:     python3 $SCRIPT_DIR/convert.py <path-to-pdf>"
 echo ""
-echo "Extracted manuals go to: /Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics/"
+echo "Extracted manuals go to: /Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/"
 echo ""
 echo "⚠ Restart Claude Desktop to pick up the MCP server."

@@ -275,7 +275,7 @@ class TextEvidenceTests(unittest.TestCase):
 
 class StorageTests(unittest.TestCase):
     def test_entry_points_share_storage_root(self):
-        expected = Path("/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics")
+        expected = Path("/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics")
         self.assertEqual(server.MANUALS_DIR, expected)
         self.assertEqual(server.SCHEMATICS_DIR, expected)
         self.assertEqual(convert.DEFAULT_OUTPUT_DIR, expected)

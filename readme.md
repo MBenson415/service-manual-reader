@@ -24,7 +24,7 @@ Given a service manual PDF, the converter produces:
 - **Metadata** with model info and board assembly numbers
 
 ```
-/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics/sx-750-service-manual/
+/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/sx-750-service-manual/
 ├── _index.md                                    # TOC + metadata + cross-reference
 ├── 02-specifications.md                         # Specs section
 ├── 07-circuit-descriptions.md                   # With embedded schematic PNG
@@ -51,7 +51,7 @@ After install, Claude Desktop has these manual-management tools:
 
 ```bash
 python3 convert.py "SX-750 Service Manual.pdf"
-python3 convert.py manual.pdf --output-dir "/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics"
+python3 convert.py manual.pdf --output-dir "/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics"
 ```
 
 ## Manual Setup (if not using install.sh)
@@ -97,10 +97,10 @@ Set these environment variables in the MCP server's `env` configuration or CLI e
 
 Vision requests use your Anthropic account and incur API charges. Tests mock those requests and do not spend API credits. The hard-call cap does not limit base-model calls. Restart the MCP client after changing configuration.
 
-Downloads and extracted manuals now share `/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics`. PDFs retain their `<Brand Model>` folders; extracted assets go under `<manual-name>`. Existing files in older locations are not moved automatically. `--output-dir` still overrides CLI extraction storage.
+Downloads and extracted manuals now share `/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics`. PDFs retain their `<Brand Model>` folders; extracted assets go under `<manual-name>`. Existing files in older locations are not moved automatically. `--output-dir` still overrides CLI extraction storage.
 
 ## Tests
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 mcp-server/.venv/bin/python -m unittest test_vision -v
+PYTHONDONTWRITEBYTECODE=1 ~/.venvs/service-manual-reader/bin/python -m unittest test_vision -v
 ```

@@ -37,7 +37,7 @@ from PIL import Image as PILImage
 # Config
 # ---------------------------------------------------------------------------
 
-SCHEMATICS_DIR = Path("/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics")
+SCHEMATICS_DIR = Path("/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics")
 MANUALS_DIR = SCHEMATICS_DIR
 CONVERT_SCRIPT = Path(__file__).resolve().parent.parent / "convert.py"
 
@@ -337,7 +337,7 @@ def list_manuals() -> str:
 def download_service_manual(url: str, brand: str = "", model: str = "", filename: str = "") -> str:
     """Download a service manual PDF from a direct URL.
 
-    Saves the file to /Users/marshallbenson/Desktop/Benchmark Audio Repair/
+    Saves the file to /Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/
     Schematics/<Brand Model>/ and verifies that the downloaded content is
     actually a PDF before keeping it.
 

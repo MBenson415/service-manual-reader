@@ -37,10 +37,10 @@ process.launch()
 
 | Tool | Parameters | Returns |
 |------|-----------|---------|
-| `extract_manual` | `pdf_path: String` | Status message. Extracts PDF → `/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics/<name>/` |
+| `extract_manual` | `pdf_path: String` | Status message. Extracts PDF → `/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/<name>/` |
 | `list_manuals` | — | List of extracted manual names |
 | `search_service_manual` | `brand: String, model: String` | Web search results with download links |
-| `download_service_manual` | `url: String, brand: String = "", model: String = "", filename: String = ""` | Downloads PDF to `/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics/<Brand Model>/` and returns path for `extract_manual` |
+| `download_service_manual` | `url: String, brand: String = "", model: String = "", filename: String = ""` | Downloads PDF to `/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/<Brand Model>/` and returns path for `extract_manual` |
 | `list_downloads` | — | Lists downloaded PDFs under the Schematics directory (with subfolder paths) |
 
 ### Reading
@@ -69,7 +69,7 @@ Vision models, preprocessing, and hard-call budgets are configurable through the
 
 This is the primary data file for 3D assembly rendering. Located at:
 ```
-/Users/marshallbenson/Desktop/Benchmark Audio Repair/Schematics/<manual-name>/_circuits/<BOARD_ID>.json
+/Users/marshallbenson/Desktop/Desktop - Marshall’s MacBook Air/Benchmark Audio Repair/Schematics/<manual-name>/_circuits/<BOARD_ID>.json
 ```
 
 ### Schema
