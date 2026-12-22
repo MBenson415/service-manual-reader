@@ -11,7 +11,7 @@ A local MCP (Model Context Protocol) server that extracts electronics service ma
   ```
   ~/.local/bin/uv --directory /path/to/service-manual-reader/mcp-server run main.py
   ```
-- **Environment:** Requires `ANTHROPIC_API_KEY` for vision-based tools (`analyze_schematic`, `cross_check_schematic`, `generate_netlist`)
+- **Environment:** Requires `ANTHROPIC_API_KEY` for vision-based tools (`analyze_schematic`, `cross_check_schematic`, `generate_netlist`, `construct_schematic_from_photos`)
 
 ### Swift Integration
 
@@ -62,10 +62,13 @@ process.launch()
 | `analyze_schematic` | `manual_name: String, board_id: String, page: Int, end_page: Int = 0, detail_crops: Bool = true, model: String = ""` | Parts-list-grounded circuit analysis using `SCHEMATIC_ANALYSIS_MODEL` (default `claude-sonnet-5-5`, overridable per call e.g. `claude-opus-5-5`), with 2×2 high-res quadrant crops and optional multi-page foldout spread support (`end_page`) |
 | `cross_check_schematic` | `manual_name: String, board_id: String, parts_list_page: Int = 0, refresh: Bool = false` | Label coverage report, overlapping crops, bounded stronger-model retries, and persisted source-validated readings |
 | `generate_netlist` | `manual_name: String, board_id: String, save_json: Bool = true` | SPICE netlist + updates `_circuits/<board_id>.json` with traced connectivity |
+| `construct_schematic_from_photos` | `board_name: String, top_photos: [String]? = null, bottom_photos: [String]? = null, additional_photos: [String]? = null, photo_dir: String = "", flip_axis: String = "auto", board_notes: String = "", manual_name: String = "", detail_crops: Bool = true, render_schematic: Bool = true, save_output: Bool = true, model: String = ""` | Reconstructs a schematic from both-sides multi-angle PCB photos alone (JPG/PNG/WebP/TIFF/HEIC). Returns markdown report (BOM, traced copper paths, sanity warnings, DMM continuity checklist, SPICE netlist) + inline rendered schematic PNG, and writes `_circuits/<BOARD_ID>.json`, `.cir`, `.svg`, `.png`, and top/bottom alignment comparison image |
 
 ## Data Model — `_circuits/<board_id>.json`
 
 An optional `schematicReadings` object stores per-designator `status` (`confirmed`, `uncertain`, `missing`), evidence (image filename, normalized original-image crop bounds, source, and vision model when applicable), source hashes, and processing settings. `confirmed` means read without an uncertainty marker, not technician-verified. These readings do not certify connectivity. Existing component metadata is preserved when saving readings; netlist generation excludes unresolved connections from saved nets.
+
+When constructed from PCB photographs via `construct_schematic_from_photos`, an optional `photoReconstruction` object records source photo paths/SHA-256 hashes, bottom-to-top alignment (`flipAxis`, `bottomRotationCW`), layer estimate, alignment landmarks, traced copper notes, sanity warnings, DMM continuity checks, and excluded unresolved SPICE lines. Standalone photo reconstructions default to `Schematics/_reconstructed/<board-slug>/_circuits/<BOARD_ID>.json`.
 
 PDF extraction also writes `.text.json` sidecars alongside page images. These contain positioned words and distinguish visible text from hidden OCR. Old extractions remain readable without sidecars; re-extract them for text-assisted vision.
 

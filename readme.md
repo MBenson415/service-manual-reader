@@ -52,6 +52,7 @@ After install, Claude Desktop has these tools:
 - **locate_component** — Pinpoint a designator via OCR/PDF sidecars and return high-res upright crops directly (zero API cost). Also returns every line of manual text that mentions it, so test points (which never appear in parts lists) come back with their expected values from adjustment and troubleshooting tables
 - **ic_pinout** — Look up an IC by designator (`IC201`) or part number (`AN6680`): maps one to the other through the parts list and returns schematic crops (pin connections) plus reference voltage/waveform table crops (zero API cost)
 - **analyze_schematic** / **cross_check_schematic** / **generate_netlist** — Vision-powered analysis, label coverage verification, and validated SPICE netlists
+- **construct_schematic_from_photos** — Reverse-engineer a schematic, BOM, validated SPICE netlist, SVG/PNG schematic diagram, and `_circuits/<BOARD_ID>.json` from both-sides multi-angle PCB photos alone (no service manual required)
 
 ## CLI Usage
 
@@ -92,6 +93,7 @@ Then add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 - Extraction keeps schematic images on text-bearing pages, detects invisible PDF OCR layers (`render_mode=3`) accurately, and writes positioned PDF/OCR words in adjacent `.text.json` files. Re-extract older manuals to enable local OCR and `_manifest.json`; `list_manuals` lists which ones need it. Re-extracting moves files the new run did not produce (old section `.md` files, images, sidecars) into `_superseded/` inside the manual folder, replaced on each run, so stale sections stop showing up in search results or colliding with new section numbers. `_circuits/` and files you added by hand are left alone.
 - `cross_check_schematic` saves per-designator `confirmed`, `uncertain`, or `missing` readings in `_circuits/<BOARD_ID>.json`, with image/crop evidence and source hashes. Unchanged sources reuse those readings; `refresh=true` forces a new check.
 - `generate_netlist` supports 2-pin, 3-pin, and multi-pin ICs/connectors, validates against impossible self-shorts and dangling internal nets, and keeps uncertain connections commented out and excluded from saved connectivity.
+- `construct_schematic_from_photos` takes component-side (`top_photos`), solder-side (`bottom_photos`), and optional oblique/close-up photos (`additional_photos` or auto-classified `photo_dir`, including iPhone HEIC), mirrors and Lab-CLAHE copper-enhances the solder side into a matching `A1–D4` coordinate grid, runs a 3-pass vision pipeline (multi-angle BOM & alignment → aligned copper trace tracing → prompt-cached high-res 2×2 quadrant refinement), validates electrical sanity, outputs a DMM continuity verification checklist, renders a clean SVG + PNG schematic diagram, and saves `_circuits/<BOARD_ID>.json` under `Schematics/_reconstructed/<board-slug>/` (or an existing `manual_name`'s `_circuits/`).
 
 Set these environment variables in the MCP server's `env` configuration or CLI environment:
 

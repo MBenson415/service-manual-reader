@@ -15,16 +15,28 @@ from PIL import Image, ImageDraw, ImageStat
 
 import ocr_engine
 from schematic_imaging import (
+    add_coordinate_grid,
+    align_bottom_photo,
     classify_scan,
+    create_alignment_comparison,
+    crop_aligned_quadrants,
     despeckle_bitonal,
     detect_content_bbox,
+    encode_board_photo_for_vision,
     encode_image_for_vision,
+    enhance_pcb_copper,
     estimate_skew,
+    load_board_photo,
     map_bbox_from_rotated,
     map_bbox_to_rotated,
+    normalize_flip_axis,
     normalize_illumination,
     preprocess_image,
     rotate_image_cw,
+)
+from schematic_renderer import (
+    rasterize_schematic_svg,
+    render_schematic_svg,
 )
 import convert
 
@@ -679,6 +691,330 @@ class ModelTierUsageTests(ManualFixture):
         with patch.object(server, "_vision_call", return_value="Analysis body") as call:
             server.analyze_schematic("manual", "AWH-046", page=1)
         self.assertIn("**Test Points**", call.call_args.args[2])
+
+
+class BoardPhotoImagingTests(unittest.TestCase):
+    def test_load_board_photo_preserves_rgb_and_applies_exif_orientation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "board_top.jpg"
+            img = Image.new("RGB", (200, 100), (20, 120, 40))
+            exif = img.getexif()
+            exif[274] = 6  # Orientation=6 -> rotate 90 deg CW -> size becomes (100, 200)
+            img.save(path, format="JPEG", exif=exif)
+
+            loaded = load_board_photo(path)
+            self.assertEqual(loaded.mode, "RGB")
+            self.assertEqual(loaded.size, (100, 200))
+
+            with self.assertRaises(FileNotFoundError):
+                load_board_photo(Path(directory) / "does-not-exist.jpg")
+
+    def test_align_bottom_photo_mirrors_rotates_and_enhances_without_mutation(self):
+        src = Image.new("RGB", (120, 80), (15, 90, 35))
+        # Put a bright red marker in the top-left corner
+        ImageDraw.Draw(src).rectangle((0, 0, 15, 15), fill=(240, 20, 20))
+        before = src.tobytes()
+
+        horiz = align_bottom_photo(src, flip_axis="horizontal", rotation_cw=0, enhance_copper=False)
+        self.assertEqual(src.tobytes(), before)
+        self.assertGreater(horiz.getpixel((112, 8))[0], 200)  # moved to top-right
+        self.assertLess(horiz.getpixel((8, 8))[0], 60)
+
+        vert = align_bottom_photo(src, flip_axis="vertical", rotation_cw=0, enhance_copper=False)
+        self.assertGreater(vert.getpixel((8, 72))[0], 200)  # moved to bottom-left
+
+        enh = align_bottom_photo(src, flip_axis="horizontal", rotation_cw=90, enhance_copper=True)
+        self.assertEqual(enh.size, (80, 120))
+        self.assertEqual(enh.mode, "RGB")
+
+        self.assertEqual(normalize_flip_axis("LR"), "horizontal")
+        self.assertEqual(normalize_flip_axis("top-bottom"), "vertical")
+        with self.assertRaises(ValueError):
+            normalize_flip_axis("diagonal")
+
+    def test_coordinate_grid_quadrants_and_alignment_comparison(self):
+        top = Image.new("RGB", (400, 300), (25, 110, 45))
+        bottom = Image.new("RGB", (800, 600), (20, 95, 40))
+
+        gridded = add_coordinate_grid(top, cols=4, rows=4, header="TOP")
+        self.assertEqual(gridded.mode, "RGB")
+        self.assertGreater(gridded.width, top.width)
+        self.assertGreater(gridded.height, top.height)
+
+        quads = crop_aligned_quadrants(top, bottom, grid=(2, 2), overlap=0.14)
+        self.assertEqual([q["label"] for q in quads], ["top-left", "top-right", "bottom-left", "bottom-right"])
+        self.assertIn("A1", quads[0]["cells"])
+        self.assertIn("D4", quads[-1]["cells"])
+        # Bottom crop is 2x top crop dimensions because bottom photo is 2x resolution
+        self.assertAlmostEqual(quads[0]["bottom"].width / quads[0]["top"].width, 2.0, delta=0.05)
+
+        comp = create_alignment_comparison(top, bottom, flip_note="horizontal")
+        self.assertGreater(comp.width, top.width)
+        b64, mime, ew, eh = encode_board_photo_for_vision(top, max_px=300)
+        self.assertEqual(mime, "image/jpeg")
+        self.assertEqual(ew, 300)
+        self.assertTrue(len(b64) > 0)
+
+
+class SchematicRendererTests(unittest.TestCase):
+    def test_render_svg_and_rasterize_png_with_mixed_components_and_uncertainties(self):
+        import xml.etree.ElementTree as ET
+
+        circuit = {
+            "id": "amp_pre",
+            "name": "Preamp & Filter <Rev A>",
+            "components": [
+                {"designator": "R1", "type": "resistor", "value": "4.7k", "functionalBlock": "input",
+                 "boardPosition": [0.1, 0.2], "pins": [{"id": "1", "netID": "SIG_IN"}, {"id": "2", "netID": "n1"}]},
+                {"designator": "C1", "type": "capacitor_electrolytic", "value": "47uF 35V", "functionalBlock": "input",
+                 "boardPosition": [0.3, 0.2], "pins": [{"id": "+", "netID": "n1"}, {"id": "-", "netID": "GND"}]},
+                {"designator": "Q1", "type": "transistor_npn", "value": "2SC1815", "functionalBlock": "gain",
+                 "boardPosition": [0.5, 0.4], "pins": [{"id": "C", "netID": "+15V"}, {"id": "B", "netID": "n1"}, {"id": "E", "netID": "n2"}]},
+                {"designator": "VR1", "type": "potentiometer", "value": "10k", "functionalBlock": "gain",
+                 "boardPosition": [0.7, 0.4], "pins": [{"id": "1", "netID": "n2"}, {"id": "W", "netID": "OUT"}, {"id": "3", "netID": "-15V"}]},
+                {"designator": "IC1", "type": "ic", "value": "NE5532", "functionalBlock": "gain",
+                 "boardPosition": [0.6, 0.7], "pins": [
+                     {"id": "1", "netID": "OUT"}, {"id": "2", "netID": "n2"},
+                     {"id": "3", "netID": "SIG_IN"}, {"id": "4", "netID": "-15V"},
+                     {"id": "5", "netID": "GND"}, {"id": "6", "netID": "n3"},
+                     {"id": "7", "netID": "n3"}, {"id": "8", "netID": "+15V"},
+                 ]},
+                {"designator": "D1", "type": "led", "value": "RED", "functionalBlock": "input",
+                 "boardPosition": [0.2, 0.8], "pins": [{"id": "A", "netID": "+15V"}, {"id": "K", "netID": "GND"}]},
+                {"designator": "J1", "type": "connector", "value": "3P HDR", "functionalBlock": "input",
+                 "boardPosition": [0.05, 0.5], "pins": [{"id": "1", "netID": "+15V"}, {"id": "2", "netID": "GND"}, {"id": "3", "netID": "-15V"}]},
+            ],
+            "functionalBlocks": [
+                {"id": "input", "name": "Input & Power", "color": "blue", "componentIDs": ["J1", "R1", "C1", "D1"]},
+                {"id": "gain", "name": "Gain Stage", "color": "green", "componentIDs": ["Q1", "VR1", "IC1"]},
+            ],
+            "nets": [{"id": "GND", "connectedPins": []}, {"id": "+15V", "connectedPins": []}, {"id": "n1", "connectedPins": []}],
+        }
+        unresolved = [{"raw": "R9 n9? GND 1k?", "designator": "R9", "nodes": ["n9?", "GND"], "value": "1k?"}]
+
+        svg = render_schematic_svg(circuit, unresolved_entries=unresolved)
+        root = ET.fromstring(svg)  # must be valid XML
+        self.assertTrue(root.tag.endswith("svg"))
+        for token in ("Preamp &amp; Filter &lt;Rev A&gt;", "R1", "C1", "Q1", "VR1", "IC1", "D1", "J1", "R9", "+15V", "-15V", "GND", "n9?", "#D97706"):
+            self.assertIn(token, svg)
+
+        png_img = rasterize_schematic_svg(svg, dpi=120, max_px=1400)
+        self.assertEqual(png_img.mode, "RGB")
+        self.assertLessEqual(max(png_img.size), 1401)
+        self.assertGreater(ImageStat.Stat(png_img).stddev[0], 5.0)
+
+
+class BoardPhotoSchematicReconstructionTests(ManualFixture):
+    def _make_photo(self, folder: Path, name: str, color: tuple[int, int, int] = (30, 110, 45)) -> Path:
+        p = folder / name
+        img = Image.new("RGB", (320, 240), color)
+        ImageDraw.Draw(img).rectangle((20, 20, 300, 220), outline=(220, 220, 220), width=3)
+        img.save(p, format="JPEG")
+        return p
+
+    def test_full_three_pass_both_sides_multi_angle_reconstruction(self):
+        photos = self.root / "photos"
+        photos.mkdir()
+        top_ov = self._make_photo(photos, "top_overhead.jpg", (30, 120, 50))
+        top_ang = self._make_photo(photos, "top_oblique.jpg", (35, 115, 55))
+        bot_ov = self._make_photo(photos, "bottom_overhead.jpg", (20, 90, 40))
+        bot_rk = self._make_photo(photos, "bottom_raking.jpg", (25, 95, 45))
+
+        pass1_resp = "```json\n" + json.dumps({
+            "board_summary": {
+                "board_type": "Single-sided through-hole PCB",
+                "layer_estimate": "single-sided",
+                "multi_layer_warning": "",
+                "circuit_function_hypothesis": "Single-transistor buffer preamp",
+                "silkscreen_present": True,
+                "damage_or_rework_notes": [],
+            },
+            "alignment": {
+                "recommended_flip_axis": "horizontal",
+                "bottom_rotation_cw": 0,
+                "landmarks": ["J1 header top-left matches raw bottom top-right"],
+                "photo_roles": [
+                    {"photo": "top_overhead.jpg", "side": "top", "angle": "overhead", "useful_for": "layout"},
+                    {"photo": "top_oblique.jpg", "side": "top", "angle": "oblique", "useful_for": "cap sides"},
+                ],
+            },
+            "components": [
+                {"designator": "R1", "silkscreen_printed": True, "type": "resistor", "value": "4.7k",
+                 "markings_observed": "yellow-violet-red-gold", "source_photos": ["top_overhead.jpg"],
+                 "package": "axial 1/4W", "side": "top", "position": [0.2, 0.25], "grid_cell": "A1",
+                 "pins": ["1", "2"], "pinout_note": "", "confidence": "high", "uncertainties": []},
+                {"designator": "R2", "silkscreen_printed": True, "type": "resistor", "value": "10k?",
+                 "markings_observed": "brown-black-orange? glare", "source_photos": ["top_overhead.jpg"],
+                 "package": "axial 1/4W", "side": "top", "position": [0.75, 0.75], "grid_cell": "D4",
+                 "pins": ["1", "2"], "pinout_note": "", "confidence": "low", "uncertainties": ["glare on band 3"]},
+                {"designator": "Q1", "silkscreen_printed": True, "type": "transistor_npn", "value": "2SC1815",
+                 "markings_observed": "C1815 GR from top_oblique.jpg", "source_photos": ["top_oblique.jpg"],
+                 "package": "TO-92", "side": "top", "position": [0.5, 0.45], "grid_cell": "B2",
+                 "pins": ["B", "C", "E"], "pinout_note": "ECB facing flat", "confidence": "high", "uncertainties": []},
+            ],
+            "power_rails_and_connectors": ["VCC rail along top edge, GND pour at bottom"],
+            "functional_blocks": [
+                {"id": "buffer", "name": "Buffer Stage", "description": "Common-emitter buffer",
+                 "color": "green", "componentIDs": ["R1", "R2", "Q1"]},
+            ],
+        }) + "\n```"
+
+        pass2_resp = (
+            "```spice\n"
+            "* SPICE Netlist: Buffer Board\n"
+            "R1 VCC n1 4.7k\n"
+            "R2 n1? GND 10k?\n"
+            "Q1 VCC n1 n2 NPN\n"
+            ".END\n"
+            "```\n"
+            "```json\n"
+            '{"trace_notes": ["GND pour along row 4"], "unresolved_regions": ["D4"], '
+            '"continuity_checks": [{"from": "R2 pin 1", "to": "Q1 base", "reason": "Glare at D4"}], '
+            '"component_updates": []}\n'
+            "```"
+        )
+
+        pass3_resp = (
+            "```spice\n"
+            "R2 n1 GND 10k\n"
+            "```\n"
+            "```json\n"
+            '{"component_updates": [{"designator": "R2", "value": "10k", "markings_observed": "brown-black-orange-gold confirmed on crop"}], '
+            '"continuity_checks": []}\n'
+            "```"
+        )
+
+        with patch.object(server, "_vision_call", side_effect=[pass1_resp, pass2_resp, pass3_resp]) as call, \
+                patch.object(server, "_local_silkscreen_ocr_hints", return_value=(["R1", "R2", "Q1"], ["2SC1815"])):
+            result = server.construct_schematic_from_photos(
+                board_name="Buffer Board",
+                top_photos=[str(top_ov), str(top_ang)],
+                bottom_photos=[str(bot_ov), str(bot_rk)],
+            )
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0].type, "text")
+        self.assertEqual(result[1].type, "image")
+        report = result[0].text
+        self.assertIn("100% coverage", report)
+        self.assertIn("R2 n1 GND 10k", report)
+        self.assertIn("Buffer Stage", report)
+
+        # Pass 1, Pass 2, and 1 targeted Pass 3 quadrant call (bottom-right D4 only!)
+        self.assertEqual(call.call_count, 3)
+        # Pass 3 attached ephemeral caching to overview images
+        p3_images = call.call_args_list[2].args[1]
+        self.assertTrue(len(p3_images[0]) == 3 and p3_images[0][2] is True)
+        self.assertTrue(len(p3_images[1]) == 3 and p3_images[1][2] is True)
+
+        # Verify persisted artifacts under _reconstructed/buffer-board/
+        out_dir = self.root / "_reconstructed" / "buffer-board"
+        self.assertTrue((out_dir / "_circuits" / "BUFFER-BOARD.json").exists())
+        self.assertTrue((out_dir / "buffer-board-netlist.cir").exists())
+        self.assertTrue((out_dir / "buffer-board-schematic.svg").exists())
+        self.assertTrue((out_dir / "buffer-board-schematic.png").exists())
+        self.assertTrue((out_dir / "buffer-board-alignment.png").exists())
+        self.assertTrue((out_dir / "buffer-board-report.md").exists())
+
+        saved = json.loads((out_dir / "_circuits" / "BUFFER-BOARD.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["photoReconstruction"]["flipAxis"], "horizontal")
+        self.assertEqual(len(saved["photoReconstruction"]["photos"]), 4)
+        q1 = next(c for c in saved["components"] if c["designator"] == "Q1")
+        self.assertEqual({p["id"]: p["netID"] for p in q1["pins"]}, {"C": "VCC", "B": "n1", "E": "n2"})
+        r2 = next(c for c in saved["components"] if c["designator"] == "R2")
+        self.assertEqual(r2["value"], "10k")
+        # _reconstructed folder must not pollute list_manuals
+        self.assertNotIn("_reconstructed", server.list_manuals())
+
+    def test_photo_dir_auto_classifies_unrenamed_camera_roll_photos(self):
+        roll = self.root / "iphone_roll"
+        roll.mkdir()
+        self._make_photo(roll, "IMG_4021.jpg", (40, 120, 40))
+        self._make_photo(roll, "IMG_4022.jpg", (20, 90, 30))
+
+        pass1_resp = "```json\n" + json.dumps({
+            "board_summary": {"layer_estimate": "single-sided", "silkscreen_present": False},
+            "alignment": {
+                "recommended_flip_axis": "vertical",
+                "bottom_rotation_cw": 180,
+                "photo_roles": [
+                    {"photo": "IMG_4021.jpg", "side": "top", "angle": "overhead"},
+                    {"photo": "IMG_4022.jpg", "side": "bottom", "angle": "overhead"},
+                ],
+            },
+            "components": [
+                {"designator": "R1", "silkscreen_printed": False, "type": "resistor", "value": "1k",
+                 "position": [0.5, 0.5], "grid_cell": "B2", "pins": ["1", "2"]},
+            ],
+            "functional_blocks": [],
+        }) + "\n```"
+        pass2_resp = "```spice\nR1 VCC GND 1k\n.END\n```"
+
+        with patch.object(server, "_vision_call", side_effect=[pass1_resp, pass2_resp]) as call, \
+                patch.object(server, "_local_silkscreen_ocr_hints", return_value=([], [])):
+            result = server.construct_schematic_from_photos(
+                board_name="Mystery PCB",
+                photo_dir=str(roll),
+                detail_crops=False,
+                save_output=False,
+            )
+
+        self.assertEqual(call.call_count, 2)
+        report = result[0].text
+        self.assertIn("Auto-classified additional photos from Pass 1: 1 top, 1 bottom", report)
+        self.assertIn("vertical + 180° CW", report)
+        self.assertNotIn("No bottom (solder-side) photos", report)
+        # Pass 2 received gridded top + gridded aligned bottom + raw aligned bottom = 3 images
+        self.assertEqual(len(call.call_args_list[1].args[1]), 3)
+
+    def test_uncertain_traces_shorted_passives_multilayer_and_manual_save(self):
+        photos = self.root / "single_side"
+        photos.mkdir()
+        top_only = self._make_photo(photos, "top_main.jpg")
+
+        pass1_resp = "```json\n" + json.dumps({
+            "board_summary": {"layer_estimate": "multi-layer-suspected", "silkscreen_present": True},
+            "alignment": {"recommended_flip_axis": "horizontal", "bottom_rotation_cw": 0},
+            "components": [
+                {"designator": "R1", "type": "resistor", "value": "100", "position": [0.2, 0.2], "pins": ["1", "2"]},
+                {"designator": "R2", "type": "resistor", "value": "4.7k?", "position": [0.6, 0.6], "pins": ["1", "2"]},
+            ],
+            "functional_blocks": [],
+        }) + "\n```"
+        # R1 has impossible self-short; R2 has uncertain net
+        pass2_resp = "```spice\nR1 VCC VCC 100\nR2 n5? GND 4.7k?\n.END\n```"
+
+        with patch.object(server, "_vision_call", side_effect=[pass1_resp, pass2_resp]), \
+                patch.object(server, "_local_silkscreen_ocr_hints", return_value=([], [])):
+            result = server.construct_schematic_from_photos(
+                board_name="AWH-099",
+                top_photos=[str(top_only)],
+                manual_name="manual",
+                detail_crops=False,
+                render_schematic=False,
+            )
+
+        self.assertEqual(len(result), 1)
+        report = result[0].text
+        self.assertIn("Only top (component-side) photos were provided", report)
+        self.assertIn("MULTI-LAYER WARNING", report)
+        self.assertIn("impossible short", report)
+        self.assertIn("* UNRESOLVED:", report)
+        self.assertIn("DMM Continuity & Verification Checklist", report)
+
+        # Saved into existing manual's _circuits/ with zero unverified nets
+        saved = server._load_circuit_json(self.manual, "AWH-099")
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved["nets"], [])
+        self.assertEqual(len(saved["photoReconstruction"]["unresolvedEntries"]), 2)
+
+    def test_input_validation_errors(self):
+        self.assertIn("board_name cannot be empty", server.construct_schematic_from_photos("")[0].text)
+        self.assertIn("Invalid flip_axis", server.construct_schematic_from_photos("B1", flip_axis="diagonal")[0].text)
+        self.assertIn("No board photos provided", server.construct_schematic_from_photos("B1")[0].text)
+        self.assertIn("Photo not found", server.construct_schematic_from_photos("B1", top_photos=["/nope/img.jpg"])[0].text)
+        with patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
+            self.assertIn("ANTHROPIC_API_KEY not set", server.construct_schematic_from_photos("B1", top_photos=["/x.jpg"])[0].text)
 
 
 if __name__ == "__main__":

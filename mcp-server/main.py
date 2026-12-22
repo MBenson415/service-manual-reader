@@ -16,6 +16,7 @@ Tools:
   - analyze_schematic: Use Claude vision to interpret a schematic page or foldout spread
   - cross_check_schematic: Compare schematic vs parts list with local OCR + targeted vision crops
   - generate_netlist: Trace connections on a schematic and produce a validated SPICE netlist
+  - construct_schematic_from_photos: Reconstruct a schematic, BOM, and SPICE netlist from both-sides multi-angle PCB photos alone
 """
 
 from __future__ import annotations
@@ -66,13 +67,26 @@ CONVERT_SCRIPT = Path(__file__).resolve().parent.parent / "convert.py"
 sys.path.insert(0, str(CONVERT_SCRIPT.parent))
 import ocr_engine
 from schematic_imaging import (
+    BOARD_PHOTO_EXTENSIONS,
+    add_coordinate_grid,
+    align_bottom_photo,
+    create_alignment_comparison,
+    crop_aligned_quadrants,
     detect_content_bbox,
+    encode_board_photo_for_vision,
     encode_image_for_vision,
+    enhance_pcb_copper,
+    load_board_photo,
     map_bbox_from_rotated,
     map_bbox_to_rotated,
+    normalize_flip_axis,
     preprocess_image,
     preprocessing_enabled,
     rotate_image_cw,
+)
+from schematic_renderer import (
+    rasterize_schematic_svg,
+    render_schematic_svg,
 )
 
 mcp = _MCPServer("service-manual-reader")
@@ -2067,7 +2081,7 @@ _SPICE_MULTITERM = re.compile(
 
 
 def _bare_designator(spice_name: str) -> str:
-    return re.sub(r"^[QX]_", "", spice_name.upper())
+    return re.sub(r"^[QX]_", "", spice_name.strip().upper())
 
 
 def _parse_spice_lines(text: str) -> tuple[list[dict], set[str]]:
@@ -2906,6 +2920,1560 @@ def generate_netlist(manual_name: str, board_id: str, save_json: bool = True) ->
     report.append("```")
 
     return "\n".join(report)
+
+
+# ---------------------------------------------------------------------------
+# Board Photo Schematic Reconstruction (Both Sides, Multi-Angle, No Manual)
+# ---------------------------------------------------------------------------
+
+_MAX_BOARD_PHOTOS = 16
+_TOP_FILENAME_TOKENS = frozenset({
+    "top", "front", "comp", "component", "components", "parts",
+    "silk", "silkscreen", "upper", "face",
+})
+_BOTTOM_FILENAME_TOKENS = frozenset({
+    "bottom", "bot", "back", "rear", "solder", "copper",
+    "trace", "traces", "underside", "under", "foil",
+})
+_OVERHEAD_FILENAME_TOKENS = frozenset({
+    "overhead", "straight", "full", "overview", "main", "flat", "ortho",
+})
+_OBLIQUE_FILENAME_TOKENS = frozenset({
+    "angle", "angled", "oblique", "side", "tilt", "tilted",
+    "closeup", "close", "detail", "macro", "zoom", "edge",
+})
+
+_PHOTO_INVENTORY_PROMPT = """\
+You are an expert electronics reverse-engineering technician constructing a \
+schematic from photographs of a physical PCB alone (no service manual exists).
+
+Examine ALL provided board photographs carefully — cross-referencing overhead, \
+oblique/angled, close-up, and both-sides views — and produce a complete \
+component inventory plus top-to-bottom geometric registration.
+
+MULTI-ANGLE & BOTH-SIDES INSPECTION RULES:
+1. **Cross-reference every angle**:
+   - Use the primary overhead TOP photo to establish normalized board coordinates \
+[x, y] (0.0=left/top, 1.0=right/bottom) and grid cell (A1..D4: columns A-D left \
+to right, rows 1-4 top to bottom).
+   - Use oblique/angled and close-up TOP photos to read markings hidden from \
+straight above: side printing on tall electrolytic/film capacitors (uF & V), \
+TO-92 / TO-220 / TO-126 transistor face markings, resistor color bands, trimmer \
+markings, relay coil ratings, and connector pin labels.
+   - Decode 4-band and 5-band resistor color codes from the RGB colors. Record \
+the exact color bands observed in "markings_observed". If lighting/glare makes \
+any band ambiguous (e.g. brown vs red vs orange), append "?" to the value!
+   - Also inspect BOTTOM photos for underside SMD components, silkscreen polarity \
+markers, wire jumpers, or copper labels.
+   - If the board has NO silkscreen designators, assign systematic provisional \
+designators (R1, R2, C1, Q1, D1, IC1, J1...) ordered left-to-right, top-to-bottom, \
+and set "silkscreen_printed": false.
+2. **Board-side geometric alignment (CRITICAL)**:
+   - Compare physical landmarks visible from both sides (corner mounting holes, \
+notches, multi-pin connectors, DIP IC footprints, large electrolytic pad pairs).
+   - Determine the exact transform to map the RAW primary BOTTOM photo into the \
+primary TOP photo's coordinate frame:
+       step 1: rotate RAW bottom photo clockwise by "bottom_rotation_cw" (0, 90, 180, or 270)
+       step 2: mirror along "recommended_flip_axis" ("horizontal" swaps left<->right; \
+"vertical" swaps top<->bottom; "none" leaves unmirrored).
+   - Note: flipping a physical PCB left-to-right like turning a book page requires \
+"bottom_rotation_cw": 0 and "recommended_flip_axis": "horizontal".
+3. **Layer & accuracy honesty**:
+   - Estimate PCB construction ("single-sided", "double-sided", or \
+"multi-layer-suspected" if you see dense vias ending with no visible surface \
+traces or modern 4+ layer construction).
+   - NEVER fabricate unreadable markings or part numbers. Append "?" (or use "?") \
+and add an entry in "uncertainties" whenever a value, polarity, or pinout is \
+obscured or ambiguous.
+
+Respond with a SINGLE fenced ```json code block matching this schema:
+```json
+{
+  "board_summary": {
+    "board_type": "Single-sided through-hole PCB",
+    "layer_estimate": "single-sided",
+    "multi_layer_warning": "",
+    "circuit_function_hypothesis": "Short description of apparent circuit role",
+    "silkscreen_present": true,
+    "damage_or_rework_notes": []
+  },
+  "alignment": {
+    "recommended_flip_axis": "horizontal",
+    "bottom_rotation_cw": 0,
+    "landmarks": ["Mounting hole top-left matches raw bottom top-right", "..."],
+    "photo_roles": [
+      {"photo": "filename.jpg", "side": "top", "angle": "overhead", "useful_for": "layout & silkscreen"}
+    ]
+  },
+  "components": [
+    {
+      "designator": "R1",
+      "silkscreen_printed": true,
+      "type": "resistor",
+      "value": "4.7k",
+      "markings_observed": "yellow-violet-red-gold bands",
+      "source_photos": ["top_overhead.jpg"],
+      "package": "axial 1/4W",
+      "side": "top",
+      "position": [0.24, 0.31],
+      "grid_cell": "A2",
+      "pins": ["1", "2"],
+      "pinout_note": "",
+      "confidence": "high",
+      "uncertainties": []
+    }
+  ],
+  "power_rails_and_connectors": [
+    "J1: 3-pin power header at A1 (red=+15V?, black=GND, blue=-15V?)"
+  ],
+  "functional_blocks": [
+    {
+      "id": "power_supply",
+      "name": "Power Supply & Filtering",
+      "description": "Input filtering and voltage rails",
+      "color": "red",
+      "componentIDs": ["J1", "C1", "C2"]
+    }
+  ]
+}
+```
+Valid component "type" values: resistor, potentiometer, capacitor, \
+capacitor_electrolytic, inductor, diode, zener, led, transistor_npn, \
+transistor_pnp, transistor, mosfet, ic, connector, fuse, switch, relay, \
+transformer, crystal, jumper, test_point, component.
+Valid block "color" values: red, blue, green, orange, purple, yellow, teal, slate."""
+
+
+_PHOTO_TRACE_PROMPT = """\
+You are an expert electronics reverse-engineering technician tracing copper PCB \
+tracks across aligned component-side and solder-side photographs to produce a \
+validated SPICE netlist.
+
+COORDINATE SYSTEM (CRITICAL):
+- The TOP (component side) image and the ALIGNED BOTTOM (solder side) image have \
+been geometrically mirrored/rotated into the **EXACT SAME A1–D4 coordinate frame**.
+- A through-hole component sitting at grid cell B2 (x=0.35, y=0.40) on the TOP \
+photo has its solder pads at the **SAME grid cell B2 (x=0.35, y=0.40)** on the \
+ALIGNED BOTTOM photo!
+- Both copper-enhanced (Lab CLAHE) and raw aligned bottom views may be shown: use \
+the copper-enhanced view to follow faint traces under soldermask, and cross-check \
+against the raw view so specular light reflections are never mistaken for copper.
+
+COMPONENT INVENTORY FROM PASS 1:
+<<INVENTORY>>
+
+STRICT COPPER-TRACING RULES:
+1. First identify the ground pour / common return trace (GND — usually the widest \
+copper island connecting mounting holes, electrolytic '-' pads, shield/ground pins) \
+and power rails (VCC, VEE, +15V, -15V, +B, -B, AC_IN, etc.).
+2. For each component in the inventory, locate its exact solder pads on the aligned \
+bottom view (and any top-side traces on double-sided boards), then trace every \
+continuous copper track, via, and wire jumper (JP/W) from pad to pad.
+3. Share the EXACT SAME net name (GND, VCC, or n1, n2, n3...) for all component \
+pins physically joined by continuous copper.
+4. **ANTI-HALLUCINATION**:
+   - ONLY connect pins where you can visibly follow continuous copper (or a visible \
+jumper/via) between pads.
+   - NEVER assume a connection just because "typical circuits connect them".
+   - If a trace disappears under an IC, capacitor, relay, heatsink, glare, or \
+suspected inner PCB layer, append "?" to the node name (e.g. n7?) and add a \
+specific multimeter continuity check in the JSON notes!
+   - Each terminal of a 2-pin passive (R, C, L, D) must connect to DIFFERENT nets \
+(never short both pins to the same net unless a literal solder bridge exists).
+   - SPICE values must have NO spaces (e.g. 4.7k, 470u, 2SC1815, NE5532, 1N4148).
+   - For transistors, use node order: collector base emitter (Q1 col base emit NPN).
+   - For potentiometers, use node order: end1 wiper end2 (VR1 cw wiper ccw 10k).
+   - For electrolytic capacitors, use node order: positive negative (C1 pos neg 470u).
+   - For diodes/LEDs/zeners, use node order: anode cathode (D1 anode cathode 1N4148).
+   - For multi-pin ICs and connectors, prefix with X_ and list pin 1..N in order:
+     X_IC1 p1 p2 p3 p4 p5 p6 p7 p8 NE5532
+     X_J1 p1 p2 p3 CONN
+
+OUTPUT FORMAT — return TWO fenced blocks (a ```spice block and a ```json block):
+
+```spice
+* SPICE Netlist: <<BOARD_NAME>>
+R1 VCC n1 4.7k
+C1 n1 GND 470u
+Q1 VCC n1 n2 NPN
+X_IC1 n2 n3 n4 GND n5 n6 n7 VCC NE5532
+.END
+```
+
+```json
+{
+  "trace_notes": [
+    "Wide GND pour along bottom edge (A4-D4) joins J1.2, C1.-, IC1.4"
+  ],
+  "unresolved_regions": ["B2", "C3"],
+  "continuity_checks": [
+    {"from": "IC1 pin 7", "to": "R4 pin 1", "reason": "Trace passes under C3 body"}
+  ],
+  "component_updates": [
+    {"designator": "C1", "value": "470uF 35V", "markings_observed": "+ polarity verified on bottom silkscreen"}
+  ]
+}
+```"""
+
+
+_PHOTO_QUADRANT_REFINE_PROMPT = """\
+You are refining a PCB-photo schematic reconstruction using high-resolution \
+aligned crops of the **<<QUAD_LABEL>>** quadrant (normalized bounds <<QUAD_BBOX>>, grid cells <<QUAD_CELLS>>).
+
+IMAGES PROVIDED:
+- Images 1-2: Full-board gridded overviews (TOP component side, then ALIGNED BOTTOM solder side).
+- Image 3: High-resolution full-color crop of TOP component side in this quadrant.
+- Image 4 (if present): High-resolution copper-enhanced crop of ALIGNED BOTTOM solder side in this EXACT same quadrant.
+
+TARGET COMPONENTS / TRACES TO RESOLVE IN THIS QUADRANT:
+<<TARGETS>>
+
+ALREADY RESOLVED NETLIST LINES (reuse these EXACT net names when a trace visibly connects to them):
+<<EXISTING_NETS>>
+
+INSTRUCTIONS:
+1. Carefully inspect the high-resolution TOP crop to clarify any uncertain resistor \
+color bands, capacitor markings, diode bands, or transistor/IC labels for the target \
+components.
+2. Carefully inspect the high-resolution ALIGNED BOTTOM crop to trace the exact copper \
+connections for the target components.
+3. Only output resolved SPICE lines where the copper path is visibly clear. Keep \
+truly obscured connections suffixed with "?" and list DMM continuity checks.
+4. SPICE values must have NO spaces.
+
+Respond with a ```spice block for refined components (or NONE_FOUND inside it) and \
+an optional ```json block for component value updates and remaining continuity checks:
+```spice
+R12 n3 n4 10k
+```
+```json
+{
+  "component_updates": [],
+  "continuity_checks": []
+}
+```"""
+
+
+def _coerce_photo_list(value: list[str] | str | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        stripped = value.strip()
+        return [stripped] if stripped else []
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _natural_filename_key(path: Path) -> list:
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", path.name)]
+
+
+def _classify_photo_side_by_name(path: Path) -> str:
+    tokens = {tok for tok in re.split(r"[^a-z0-9]+", path.stem.lower()) if tok}
+    has_top = bool(tokens & _TOP_FILENAME_TOKENS)
+    has_bottom = bool(tokens & _BOTTOM_FILENAME_TOKENS)
+    if has_top and not has_bottom:
+        return "top"
+    if has_bottom and not has_top:
+        return "bottom"
+    return "additional"
+
+
+def _order_primary_first(paths: list[Path], *, auto_discovered: bool = False) -> list[Path]:
+    """Place the best straight-on overhead shot first when auto-discovered or when index 0 is oblique."""
+    if len(paths) <= 1:
+        return list(paths)
+
+    def _score(idx_path: tuple[int, Path]) -> tuple[int, int]:
+        idx, path = idx_path
+        tokens = {tok for tok in re.split(r"[^a-z0-9]+", path.stem.lower()) if tok}
+        is_overhead = bool(tokens & _OVERHEAD_FILENAME_TOKENS)
+        is_oblique = bool(tokens & _OBLIQUE_FILENAME_TOKENS)
+        if is_overhead and not is_oblique:
+            rank = 0
+        elif not is_oblique:
+            rank = 1
+        else:
+            rank = 2
+        return (rank, idx)
+
+    if not auto_discovered:
+        first_tokens = {tok for tok in re.split(r"[^a-z0-9]+", paths[0].stem.lower()) if tok}
+        if not (first_tokens & _OBLIQUE_FILENAME_TOKENS):
+            return list(paths)
+
+    ordered = [p for _, p in sorted(enumerate(paths), key=_score)]
+    return ordered
+
+
+def _resolve_board_photos(
+    top_photos: list[str] | str | None,
+    bottom_photos: list[str] | str | None,
+    additional_photos: list[str] | str | None,
+    photo_dir: str,
+) -> tuple[list[Path], list[Path], list[Path], list[str], list[str]]:
+    """Validate, discover, classify, deduplicate, and cap board photos.
+
+    Returns ``(top, bottom, additional, omitted_names, errors)``.
+    """
+    errors: list[str] = []
+    seen: set[Path] = set()
+    top: list[Path] = []
+    bottom: list[Path] = []
+    additional: list[Path] = []
+
+    def _add_explicit(raw_items: list[str], bucket: list[Path]):
+        for raw in raw_items:
+            p = Path(raw).expanduser().resolve()
+            if not p.exists():
+                errors.append("Photo not found: {}".format(raw))
+                continue
+            if not p.is_file():
+                errors.append("Not a file: {}".format(raw))
+                continue
+            if p.suffix.lower() not in BOARD_PHOTO_EXTENSIONS:
+                errors.append("Unsupported image format '{}': {}".format(p.suffix or "none", p.name))
+                continue
+            if p not in seen:
+                seen.add(p)
+                bucket.append(p)
+
+    _add_explicit(_coerce_photo_list(top_photos), top)
+    _add_explicit(_coerce_photo_list(bottom_photos), bottom)
+    _add_explicit(_coerce_photo_list(additional_photos), additional)
+
+    auto_discovered = False
+    if photo_dir.strip():
+        d = Path(photo_dir).expanduser().resolve()
+        if not d.exists() or not d.is_dir():
+            errors.append("photo_dir not found or not a directory: {}".format(photo_dir))
+        else:
+            auto_discovered = True
+            discovered = sorted(
+                (p for p in d.iterdir() if p.is_file() and p.suffix.lower() in BOARD_PHOTO_EXTENSIONS and not p.name.startswith(".")),
+                key=_natural_filename_key,
+            )
+            for p in discovered:
+                resolved = p.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                side = _classify_photo_side_by_name(resolved)
+                if side == "top":
+                    top.append(resolved)
+                elif side == "bottom":
+                    bottom.append(resolved)
+                else:
+                    additional.append(resolved)
+
+    top = _order_primary_first(top, auto_discovered=auto_discovered and not top_photos)
+    bottom = _order_primary_first(bottom, auto_discovered=auto_discovered and not bottom_photos)
+
+    # Enforce total cap while preserving balanced coverage across sides
+    omitted: list[str] = []
+    total = len(top) + len(bottom) + len(additional)
+    if total > _MAX_BOARD_PHOTOS:
+        # Allocate fair base quotas, then fill leftover budget round-robin
+        keep_top = top[:6]
+        keep_bot = bottom[:6]
+        keep_add = additional[:4]
+        rem_top = top[6:]
+        rem_bot = bottom[6:]
+        rem_add = additional[4:]
+        budget = _MAX_BOARD_PHOTOS - (len(keep_top) + len(keep_bot) + len(keep_add))
+        for src, dst in ((rem_top, keep_top), (rem_bot, keep_bot), (rem_add, keep_add)):
+            while budget > 0 and src:
+                dst.append(src.pop(0))
+                budget -= 1
+        omitted = [p.name for p in rem_top + rem_bot + rem_add]
+        top, bottom, additional = keep_top, keep_bot, keep_add
+
+    return top, bottom, additional, omitted, errors
+
+
+def _extract_json_block(text: str) -> dict | None:
+    """Extract the first valid JSON object from a vision response (fenced or inline)."""
+    if not text:
+        return None
+    fenced = re.findall(r"```(?:json)?\s*\n(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    for block in fenced:
+        candidate = block.strip()
+        if not candidate.startswith("{"):
+            continue
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            continue
+
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", text):
+        try:
+            obj, _ = decoder.raw_decode(text, match.start())
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            continue
+    return None
+
+
+def _extract_spice_block(text: str) -> str:
+    """Extract the SPICE netlist block from a vision response without mixing in JSON."""
+    if not text:
+        return ""
+    fenced = re.findall(r"```(?:spice|cir|netlist)\s*\n(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    if fenced:
+        return "\n".join(fenced)
+    # Strip any fenced JSON blocks before falling back to line-based SPICE parsing
+    stripped = re.sub(r"```json\s*\n.*?```", "", text, flags=re.DOTALL | re.IGNORECASE)
+    return stripped
+
+
+def _photo_encoding_limits(num_images: int) -> tuple[int, int]:
+    if num_images <= 4:
+        return 1800, 1_800_000
+    if num_images <= 8:
+        return 1500, 1_100_000
+    return 1250, 650_000
+
+
+def _local_silkscreen_ocr_hints(top_loaded: list[tuple[Path, PILImage.Image]]) -> tuple[list[str], list[str]]:
+    """Run fast offline OCR on up to 2 top-side photos to hint silkscreen designators & IC markings."""
+    if not top_loaded or not ocr_engine.ocr_enabled() or not ocr_engine.active_ocr_backend():
+        return [], []
+    desigs: set[str] = set()
+    semis: set[str] = set()
+    for _path, img in top_loaded[:2]:
+        try:
+            preview = img.copy()
+            if max(preview.size) > 1800:
+                preview.thumbnail((1800, 1800), PILImage.Resampling.LANCZOS)
+            words = ocr_engine.recognize_text(preview, technical=True, word_level=True)
+            joined = " ".join(w.get("text", "") for w in words if float(w.get("confidence", 0.0)) >= 0.40)
+            desigs.update(ocr_engine.extract_designators_from_text(joined, expand_ranges=False))
+            semis.update(ocr_engine.extract_semiconductors(joined))
+        except Exception:
+            continue
+    return sorted(desigs), sorted(semis)
+
+
+def _encode_pil_for_mcp(image: PILImage.Image, max_bytes: int = 750_000) -> ImageContent:
+    """Encode an in-memory PIL image (e.g. rendered schematic PNG) for MCP ImageContent."""
+    img = image.convert("RGB")
+    max_raw = int(max_bytes / 1.34)
+    for max_dim in (2000, 1600, 1200):
+        resized = img
+        if max(img.size) > max_dim:
+            ratio = max_dim / max(img.size)
+            resized = img.resize(
+                (max(1, int(img.width * ratio)), max(1, int(img.height * ratio))),
+                PILImage.Resampling.LANCZOS,
+            )
+        buf = BytesIO()
+        resized.save(buf, format="PNG", optimize=True)
+        if buf.tell() <= max_raw:
+            return _make_image_content(base64.standard_b64encode(buf.getvalue()).decode("ascii"), "image/png")
+
+    for max_dim, qual in ((1600, 86), (1200, 80), (900, 72)):
+        resized = img
+        if max(img.size) > max_dim:
+            ratio = max_dim / max(img.size)
+            resized = img.resize(
+                (max(1, int(img.width * ratio)), max(1, int(img.height * ratio))),
+                PILImage.Resampling.LANCZOS,
+            )
+        buf = BytesIO()
+        resized.save(buf, format="JPEG", quality=qual, optimize=True)
+        if buf.tell() <= max_raw or max_dim == 900:
+            return _make_image_content(base64.standard_b64encode(buf.getvalue()).decode("ascii"), "image/jpeg")
+    raise RuntimeError("Failed to encode schematic image for MCP")
+
+
+def _default_pins_for_type(comp_type: str, raw_pins: list | None) -> list[dict]:
+    if raw_pins:
+        result = []
+        for p in raw_pins:
+            if isinstance(p, dict):
+                pid = str(p.get("id", "")).strip()
+            else:
+                pid = str(p).strip()
+            if pid:
+                result.append({"id": pid, "label": "", "netID": ""})
+        if result:
+            return result
+    t = (comp_type or "").lower()
+    if t in {"transistor", "transistor_npn", "transistor_pnp"}:
+        return [{"id": "C", "label": "", "netID": ""}, {"id": "B", "label": "", "netID": ""}, {"id": "E", "label": "", "netID": ""}]
+    if t == "mosfet":
+        return [{"id": "D", "label": "", "netID": ""}, {"id": "G", "label": "", "netID": ""}, {"id": "S", "label": "", "netID": ""}]
+    if t == "potentiometer":
+        return [{"id": "1", "label": "", "netID": ""}, {"id": "W", "label": "", "netID": ""}, {"id": "3", "label": "", "netID": ""}]
+    if t == "capacitor_electrolytic":
+        return [{"id": "+", "label": "", "netID": ""}, {"id": "-", "label": "", "netID": ""}]
+    if t in {"diode", "zener", "led"}:
+        return [{"id": "A", "label": "", "netID": ""}, {"id": "K", "label": "", "netID": ""}]
+    if t == "test_point":
+        return [{"id": "1", "label": "", "netID": ""}]
+    return [{"id": "1", "label": "", "netID": ""}, {"id": "2", "label": "", "netID": ""}]
+
+
+def _build_photo_circuit_json(
+    board_name: str,
+    inventory: dict,
+    resolved_entries: list[dict],
+    unresolved_entries: list[dict],
+    metadata: dict,
+) -> dict:
+    """Assemble _circuits/<BOARD_ID>.json compatible with 3D rendering and schematic rendering."""
+    slug = _slugify_name(board_name) or "reconstructed-board"
+    summary = inventory.get("board_summary", {}) if isinstance(inventory, dict) else {}
+
+    # Build functional block map
+    raw_blocks = inventory.get("functional_blocks", []) if isinstance(inventory, dict) else []
+    comp_to_block: dict[str, str] = {}
+    blocks_clean: list[dict] = []
+    for idx, blk in enumerate(raw_blocks or []):
+        if not isinstance(blk, dict):
+            continue
+        blk_id = _slugify_name(str(blk.get("id") or blk.get("name") or "block_{}".format(idx + 1))).replace("-", "_")
+        cids = [_bare_designator(str(c)) for c in blk.get("componentIDs", []) if str(c).strip()]
+        for cid in cids:
+            comp_to_block.setdefault(cid, blk_id)
+        blocks_clean.append({
+            "id": blk_id,
+            "name": str(blk.get("name") or blk_id),
+            "description": str(blk.get("description") or ""),
+            "color": str(blk.get("color") or "slate").lower(),
+            "componentIDs": cids,
+        })
+
+    # Normalize inventoried components
+    components_by_id: dict[str, dict] = {}
+    raw_comps = inventory.get("components", []) if isinstance(inventory, dict) else []
+    for raw in raw_comps or []:
+        if not isinstance(raw, dict):
+            continue
+        desig = _bare_designator(str(raw.get("designator", "")))
+        if not desig:
+            continue
+        ctype = str(raw.get("type") or "component").strip().lower()
+        pos_raw = raw.get("position")
+        board_pos = None
+        pos_3d = [0.0, 0.0, 0.0]
+        side = str(raw.get("side") or "top").strip().lower()
+        if isinstance(pos_raw, (list, tuple)) and len(pos_raw) >= 2:
+            try:
+                bx = max(0.0, min(1.0, float(pos_raw[0])))
+                by = max(0.0, min(1.0, float(pos_raw[1])))
+                board_pos = [round(bx, 4), round(by, 4)]
+                pos_3d = [round(bx * 2.0 - 1.0, 3), round(1.0 - by * 2.0, 3), -0.05 if side == "bottom" else 0.0]
+            except (TypeError, ValueError):
+                pass
+        comp_obj = {
+            "designator": desig,
+            "id": desig,
+            "type": ctype,
+            "value": str(raw.get("value") or "").strip(),
+            "description": str(raw.get("pinout_note") or raw.get("package") or "").strip(),
+            "functionalBlock": comp_to_block.get(desig, ""),
+            "position": pos_3d,
+            "boardPosition": board_pos,
+            "gridCell": str(raw.get("grid_cell") or "").strip().upper(),
+            "package": str(raw.get("package") or "").strip(),
+            "side": side,
+            "silkscreenPrinted": bool(raw.get("silkscreen_printed", True)),
+            "markingsObserved": str(raw.get("markings_observed") or "").strip(),
+            "sourcePhotos": list(raw.get("source_photos") or []),
+            "confidence": str(raw.get("confidence") or "medium").strip().lower(),
+            "uncertainties": list(raw.get("uncertainties") or []),
+            "pins": _default_pins_for_type(ctype, raw.get("pins")),
+        }
+        components_by_id[desig] = comp_obj
+
+    base_circuit = {
+        "id": slug.replace("-", "_"),
+        "name": board_name.strip(),
+        "description": str(summary.get("circuit_function_hypothesis") or "Reconstructed from PCB board photographs"),
+        "components": list(components_by_id.values()),
+        "functionalBlocks": blocks_clean,
+        "nets": [],
+    }
+
+    # Apply ONLY resolved SPICE entries to saved circuit connectivity (same safety invariant as generate_netlist)
+    if resolved_entries:
+        # Backfill missing/uncertain component values from resolved SPICE lines when specific
+        generic_models = {"NPN", "PNP", "D", "DIODE", "CONN", "SW", "SWITCH", "RELAY", "IC", "TP", "JUMPER"}
+        spice_vals = {
+            _bare_designator(e["designator"]): e["value"]
+            for e in resolved_entries
+            if e.get("value") and "?" not in e["value"] and e["value"].upper() not in generic_models
+        }
+        for comp in base_circuit["components"]:
+            cur_val = str(comp.get("value") or "").strip()
+            sv = spice_vals.get(comp["designator"].upper())
+            if sv and (not cur_val or "?" in cur_val):
+                comp["value"] = sv
+        circuit = _spice_to_circuit_json(resolved_entries, base_circuit)
+    else:
+        circuit = base_circuit
+
+    # Ensure every component discovered only in SPICE still has an 'id' and 'position'
+    for comp in circuit.get("components", []):
+        comp.setdefault("id", comp["designator"])
+        comp.setdefault("position", [0.0, 0.0, 0.0])
+        comp.setdefault("functionalBlock", comp_to_block.get(comp["designator"].upper(), ""))
+
+    circuit["photoReconstruction"] = dict(
+        metadata,
+        unresolvedEntries=[entry["raw"] for entry in unresolved_entries],
+    )
+    return circuit
+
+
+def _format_inventory_for_trace(inventory: dict) -> str:
+    """Format Pass 1 component inventory concisely for Pass 2 copper trace tracing."""
+    comps = inventory.get("components", []) if isinstance(inventory, dict) else []
+    lines = []
+    if comps:
+        lines.append("COMPONENTS ({}):".format(len(comps)))
+        for c in comps:
+            if not isinstance(c, dict):
+                continue
+            desig = _bare_designator(str(c.get("designator", "")))
+            if not desig:
+                continue
+            ctype = c.get("type", "component")
+            val = c.get("value", "?")
+            cell = c.get("grid_cell", "?")
+            pos = c.get("position")
+            pos_str = "({:.2f},{:.2f})".format(float(pos[0]), float(pos[1])) if isinstance(pos, (list, tuple)) and len(pos) >= 2 else ""
+            pins = ",".join(str(p) for p in (c.get("pins") or []))
+            side = c.get("side", "top")
+            note = " | {}".format(c["pinout_note"]) if c.get("pinout_note") else ""
+            lines.append("  {} [{} @ {} {} side={}]: {} val={} pins=[{}]{}".format(
+                desig, c.get("package", ""), cell, pos_str, side, ctype, val, pins, note,
+            ))
+    rails = inventory.get("power_rails_and_connectors", []) if isinstance(inventory, dict) else []
+    if rails:
+        lines.append("\nVISIBLE CONNECTORS & RAILS:")
+        for r in rails:
+            lines.append("  - {}".format(r))
+    return "\n".join(lines) if lines else "(No pre-inventoried components — inventory and trace directly from the photos.)"
+
+
+def _promote_classified_extras(
+    top_loaded: list[tuple[Path, PILImage.Image]],
+    bottom_loaded: list[tuple[Path, PILImage.Image]],
+    extra_loaded: list[tuple[Path, PILImage.Image]],
+    photo_roles: list | None,
+) -> tuple[int, int]:
+    """Promote Pass 1 vision-classified additional photos into top_loaded / bottom_loaded.
+
+    Enables zero-renaming workflows (e.g. raw IMG_4021.HEIC camera rolls in photo_dir)
+    where Pass 1 determines which photos are top vs bottom and overhead vs oblique.
+    """
+    if not extra_loaded or not photo_roles:
+        return 0, 0
+
+    role_by_name: dict[str, dict] = {}
+    for entry in photo_roles:
+        if isinstance(entry, dict) and entry.get("photo"):
+            name = Path(str(entry["photo"]).strip()).name.lower()
+            role_by_name[name] = entry
+
+    promoted_top: list[tuple[int, Path, PILImage.Image]] = []
+    promoted_bot: list[tuple[int, Path, PILImage.Image]] = []
+    remaining: list[tuple[Path, PILImage.Image]] = []
+
+    for p, img in extra_loaded:
+        role = role_by_name.get(p.name.lower())
+        if not role:
+            remaining.append((p, img))
+            continue
+        side = str(role.get("side") or "").strip().lower()
+        angle = str(role.get("angle") or "").strip().lower()
+        prio = 0 if "overhead" in angle or "straight" in angle or "flat" in angle else 1
+        if side in {"top", "component", "front"}:
+            promoted_top.append((prio, p, img))
+        elif side in {"bottom", "solder", "copper", "back"}:
+            promoted_bot.append((prio, p, img))
+        else:
+            remaining.append((p, img))
+
+    promoted_top.sort(key=lambda item: item[0])
+    promoted_bot.sort(key=lambda item: item[0])
+
+    if not top_loaded and promoted_top:
+        top_loaded.extend((p, img) for _, p, img in promoted_top)
+    else:
+        for _, p, img in promoted_top:
+            top_loaded.append((p, img))
+
+    if not bottom_loaded and promoted_bot:
+        bottom_loaded.extend((p, img) for _, p, img in promoted_bot)
+    else:
+        for _, p, img in promoted_bot:
+            bottom_loaded.append((p, img))
+
+    extra_loaded[:] = remaining
+    return len(promoted_top), len(promoted_bot)
+
+
+def _apply_component_updates(inventory: dict, updates: list | None) -> int:
+    """Merge component value/marking clarifications from Pass 2 or Pass 3 into inventory."""
+    if not updates or not isinstance(inventory, dict):
+        return 0
+    comps = inventory.setdefault("components", [])
+    by_id = {_bare_designator(str(c.get("designator", ""))): c for c in comps if isinstance(c, dict)}
+    applied = 0
+    for upd in updates:
+        if not isinstance(upd, dict):
+            continue
+        desig = _bare_designator(str(upd.get("designator", "")))
+        if not desig:
+            continue
+        target = by_id.get(desig)
+        if target is None:
+            new_comp = dict(upd, designator=desig)
+            comps.append(new_comp)
+            by_id[desig] = new_comp
+            applied += 1
+            continue
+        new_val = str(upd.get("value") or "").strip()
+        old_val = str(target.get("value") or "").strip()
+        # Only overwrite if previous was empty/uncertain or new reading is resolved
+        if new_val and (not old_val or "?" in old_val or "?" not in new_val):
+            target["value"] = new_val
+            if "?" not in new_val and target.get("confidence") == "low":
+                target["confidence"] = "medium"
+            applied += 1
+        if upd.get("markings_observed"):
+            prev = str(target.get("markings_observed") or "").strip()
+            extra = str(upd["markings_observed"]).strip()
+            if extra and extra not in prev:
+                target["markings_observed"] = "{}; {}".format(prev, extra) if prev else extra
+        if upd.get("pinout_note"):
+            target["pinout_note"] = str(upd["pinout_note"]).strip()
+    return applied
+
+
+@mcp.tool()
+def construct_schematic_from_photos(
+    board_name: str,
+    top_photos: list[str] | None = None,
+    bottom_photos: list[str] | None = None,
+    additional_photos: list[str] | None = None,
+    photo_dir: str = "",
+    flip_axis: str = "auto",
+    board_notes: str = "",
+    manual_name: str = "",
+    detail_crops: bool = True,
+    render_schematic: bool = True,
+    save_output: bool = True,
+    model: str = "",
+) -> list:
+    """Construct a schematic, BOM, SPICE netlist, and circuit JSON from PCB board photos alone.
+
+    Reverse-engineers a circuit without any service manual by combining both sides
+    (component top + solder/copper bottom) across multiple camera angles (overhead,
+    oblique/angled views for tall capacitor/transistor markings, close-ups, and
+    raking-light/backlit copper shots).
+
+    Pipeline:
+      1. EXIF-aware full-RGB photo loading (JPG/PNG/WebP/TIFF/HEIC) + local silkscreen OCR hints.
+      2. Pass 1 (Multi-Angle Inventory & Alignment): Reads component values, resistor color
+         bands, polarity/pinouts, normalized board coordinates, functional blocks, layer
+         estimate, and top-to-bottom mirror/rotation alignment across all angles.
+      3. Pass 2 (Aligned Copper Trace Tracing): Mirrors/rotates and Lab-CLAHE enhances the
+         solder side into the exact A1-D4 coordinate frame of the top photo, then traces
+         copper tracks, vias, jumpers, ground pours, and power rails into a SPICE netlist.
+      4. Pass 3 (Aligned High-Res 2x2 Quadrant Crops, when detail_crops=True): Zooms into
+         unresolved components/traces with prompt-cached overviews and bounded calls.
+      5. Electrical sanity validation + DMM continuity verification checklist + deterministic
+         SVG/PNG schematic rendering + persisted _circuits/<BOARD_ID>.json.
+
+    Requires ANTHROPIC_API_KEY environment variable.
+
+    Args:
+        board_name: Name or ID for the board (e.g. 'Marantz P800', 'Phono Preamp Rev B').
+        top_photos: Paths to component-side (top) photos (overhead first, then angled/close-ups).
+        bottom_photos: Paths to solder/copper-side (bottom) photos (overhead first, then angled/raking/close-ups).
+        additional_photos: Optional extra unsorted/edge/oblique photos (auto-classified by vision).
+        photo_dir: Optional directory path containing board photos (auto-classifies top/bottom by filename).
+        flip_axis: How bottom photos mirror onto top: 'auto' (default, vision-verified),
+                   'horizontal' (left-to-right page flip), 'vertical' (top-to-bottom), or 'none'.
+        board_notes: Optional technician hints (supply voltage, wire colors, known IC, damaged parts).
+        manual_name: Optional existing manual directory name to save outputs under _circuits/.
+                     If omitted, saves to Schematics/_reconstructed/<board-slug>/.
+        detail_crops: Run high-resolution aligned 2x2 quadrant refinement crops for uncertain
+                      values or traces (default True).
+        render_schematic: Render a clean vector SVG + raster PNG schematic diagram and return
+                          the PNG inline (default True).
+        save_output: Save circuit JSON, SPICE .cir, SVG/PNG schematic, alignment comparison image,
+                     and markdown report to disk (default True).
+        model: Optional Anthropic model override (e.g. 'claude-opus-5-5'). Defaults to
+               SCHEMATIC_ANALYSIS_MODEL (claude-sonnet-5-5).
+    """
+    if not board_name or not board_name.strip():
+        return [TextContent(type="text", text="Error: board_name cannot be empty.")]
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        return [TextContent(
+            type="text",
+            text="Error: ANTHROPIC_API_KEY not set. Required for board-photo schematic reconstruction.",
+        )]
+
+    try:
+        requested_flip = normalize_flip_axis(flip_axis)
+    except ValueError as exc:
+        return [TextContent(type="text", text="Error: {}".format(exc))]
+
+    top_paths, bottom_paths, extra_paths, omitted_names, path_errors = _resolve_board_photos(
+        top_photos, bottom_photos, additional_photos, photo_dir,
+    )
+    if path_errors:
+        return [TextContent(type="text", text="Error resolving board photos:\n- " + "\n- ".join(path_errors))]
+
+    all_paths = top_paths + bottom_paths + extra_paths
+    if not all_paths:
+        return [TextContent(
+            type="text",
+            text="Error: No board photos provided. Pass top_photos and bottom_photos (and/or photo_dir).",
+        )]
+
+    def _progress(msg: str):
+        print(msg, file=sys.stderr, flush=True)
+
+    chosen_model = model.strip() or ANALYSIS_MODEL
+    pass_log: list[str] = []
+    warnings_banner: list[str] = []
+
+    if not top_paths and not extra_paths:
+        warnings_banner.append(
+            "Only bottom (solder-side) photos were provided — component values, color bands, and polarity cannot be verified without top-side photos."
+        )
+    if not bottom_paths and not extra_paths:
+        warnings_banner.append(
+            "Only top (component-side) photos were provided — underside copper traces cannot be traced reliably without bottom/solder-side photos."
+        )
+    if omitted_names:
+        pass_log.append("Photo cap ({}) applied; omitted {} extra file(s): {}".format(
+            _MAX_BOARD_PHOTOS, len(omitted_names), ", ".join(omitted_names),
+        ))
+
+    # --- Step 0: Load photos in full RGB with EXIF orientation + hashes ---
+    _progress("Step 1/5: Loading {} board photo(s) in RGB...".format(len(all_paths)))
+    top_loaded: list[tuple[Path, PILImage.Image]] = []
+    bottom_loaded: list[tuple[Path, PILImage.Image]] = []
+    extra_loaded: list[tuple[Path, PILImage.Image]] = []
+    photo_records: list[dict] = []
+
+    try:
+        for side_label, bucket_paths, bucket_out in (
+            ("top", top_paths, top_loaded),
+            ("bottom", bottom_paths, bottom_loaded),
+            ("additional", extra_paths, extra_loaded),
+        ):
+            for p in bucket_paths:
+                img = load_board_photo(p)
+                bucket_out.append((p, img))
+                photo_records.append({
+                    "file": p.name,
+                    "path": str(p),
+                    "side": side_label,
+                    "size": [img.width, img.height],
+                    "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                })
+    except Exception as exc:
+        return [TextContent(type="text", text="Error loading board photo: {}".format(exc))]
+
+    # Local offline silkscreen OCR hints (zero API cost)
+    ocr_desigs, ocr_semis = _local_silkscreen_ocr_hints(top_loaded)
+    if ocr_desigs or ocr_semis:
+        pass_log.append("Local silkscreen OCR hints: {} designator(s), {} semiconductor marking(s).".format(
+            len(ocr_desigs), len(ocr_semis),
+        ))
+
+    client = anthropic.Anthropic(api_key=api_key, max_retries=3)
+
+    # --- Step 1 (Pass 1): Multi-angle component inventory & board geometry alignment ---
+    _progress("Step 2/5: Pass 1 — multi-angle component inventory & alignment ({})...".format(chosen_model))
+    pass1_imgs_raw: list[tuple[str, PILImage.Image]] = []
+    for idx, (p, img) in enumerate(top_loaded, 1):
+        role = "primary overhead TOP (component side) — coordinate reference" if idx == 1 else "TOP (component side) angle/detail #{}".format(idx)
+        pass1_imgs_raw.append(("Image {}: {} [{}]".format(len(pass1_imgs_raw) + 1, p.name, role), img))
+
+    if bottom_loaded:
+        primary_bot_path, primary_bot_img = bottom_loaded[0]
+        if requested_flip == "auto":
+            # Send raw bottom + horizontally-mirrored copper-enhanced preview so vision can verify flip/rotation
+            pass1_imgs_raw.append((
+                "Image {}: {} [RAW unmirrored primary BOTTOM (solder side) — use to verify bottom_rotation_cw & recommended_flip_axis]".format(
+                    len(pass1_imgs_raw) + 1, primary_bot_path.name,
+                ),
+                primary_bot_img,
+            ))
+            preview_mirrored = align_bottom_photo(primary_bot_img, flip_axis="horizontal", rotation_cw=0, enhance_copper=True)
+            pass1_imgs_raw.append((
+                "Image {}: {} [PREVIEW: horizontally mirrored + copper-enhanced primary BOTTOM]".format(
+                    len(pass1_imgs_raw) + 1, primary_bot_path.name,
+                ),
+                preview_mirrored,
+            ))
+        else:
+            aligned_preview = align_bottom_photo(primary_bot_img, flip_axis=requested_flip, rotation_cw=0, enhance_copper=True)
+            pass1_imgs_raw.append((
+                "Image {}: {} [PRIMARY BOTTOM aligned with flip_axis='{}' + copper-enhanced]".format(
+                    len(pass1_imgs_raw) + 1, primary_bot_path.name, requested_flip,
+                ),
+                aligned_preview,
+            ))
+        # Include up to 2 extra bottom photos in Pass 1 if they may show underside SMDs / labels
+        for idx, (p, img) in enumerate(bottom_loaded[1:3], 2):
+            pass1_imgs_raw.append((
+                "Image {}: {} [BOTTOM angle/detail #{}]".format(len(pass1_imgs_raw) + 1, p.name, idx),
+                img,
+            ))
+
+    for idx, (p, img) in enumerate(extra_loaded, 1):
+        pass1_imgs_raw.append((
+            "Image {}: {} [ADDITIONAL unsorted angle/edge view #{}]".format(len(pass1_imgs_raw) + 1, p.name, idx),
+            img,
+        ))
+
+    p1_max_px, p1_max_bytes = _photo_encoding_limits(len(pass1_imgs_raw))
+    pass1_encoded = []
+    pass1_notes = []
+    for desc, pil_img in pass1_imgs_raw:
+        b64, mime, _, _ = encode_board_photo_for_vision(pil_img, max_px=p1_max_px, max_bytes=p1_max_bytes)
+        pass1_encoded.append((b64, mime))
+        pass1_notes.append("- " + desc)
+
+    pass1_prompt_parts = [_PHOTO_INVENTORY_PROMPT]
+    pass1_prompt_parts.append("\nBOARD NAME: {}".format(board_name.strip()))
+    pass1_prompt_parts.append("\nIMAGES PROVIDED:\n" + "\n".join(pass1_notes))
+    if requested_flip != "auto":
+        pass1_prompt_parts.append(
+            "\nUSER-SPECIFIED ALIGNMENT: flip_axis='{}' (keep recommended_flip_axis='{}' unless clearly contradicted).".format(
+                requested_flip, requested_flip,
+            )
+        )
+    if board_notes.strip():
+        pass1_prompt_parts.append("\nTECHNICIAN NOTES (context only — verify visually):\n" + board_notes.strip())
+    if ocr_desigs or ocr_semis:
+        pass1_prompt_parts.append(
+            "\nLOCAL SILKSCREEN OCR HINTS (may contain noise — confirm visually):\n"
+            "Designators: {}\nSemiconductors: {}".format(
+                ", ".join(ocr_desigs) if ocr_desigs else "none",
+                ", ".join(ocr_semis) if ocr_semis else "none",
+            )
+        )
+
+    try:
+        pass1_text = _vision_call(
+            client, pass1_encoded, "\n".join(pass1_prompt_parts), max_tokens=8192, model=chosen_model,
+        )
+    except Exception as exc:
+        return [TextContent(type="text", text="Vision API error during Pass 1 (component inventory): {}".format(exc))]
+
+    inventory = _extract_json_block(pass1_text) or {}
+    if not inventory:
+        pass_log.append("Pass 1 warning: response was not structured JSON; proceeding with direct trace extraction.")
+    else:
+        pass_log.append("Pass 1 (inventory & alignment, {}): identified {} component(s), {} functional block(s) across {} view(s).".format(
+            chosen_model,
+            len(inventory.get("components", [])),
+            len(inventory.get("functional_blocks", [])),
+            len(pass1_encoded),
+        ))
+
+    # Determine confirmed alignment transform for bottom photos
+    align_info = inventory.get("alignment", {}) if isinstance(inventory, dict) else {}
+
+    # Promote unsorted camera-roll photos (e.g. IMG_4021.HEIC from photo_dir) classified by Pass 1
+    p_top, p_bot = _promote_classified_extras(
+        top_loaded, bottom_loaded, extra_loaded, align_info.get("photo_roles"),
+    )
+    if p_top or p_bot:
+        pass_log.append("Auto-classified additional photos from Pass 1: {} top, {} bottom.".format(p_top, p_bot))
+        top_set = {str(p) for p, _ in top_loaded}
+        bot_set = {str(p) for p, _ in bottom_loaded}
+        for rec in photo_records:
+            if rec["path"] in top_set:
+                rec["side"] = "top"
+            elif rec["path"] in bot_set:
+                rec["side"] = "bottom"
+    if not bottom_loaded and not any("Only top" in w for w in warnings_banner):
+        warnings_banner.append(
+            "No bottom (solder-side) photos were identified — underside copper traces cannot be verified without bottom/solder-side photos."
+        )
+    if not top_loaded and not any("Only bottom" in w for w in warnings_banner):
+        warnings_banner.append(
+            "No top (component-side) photos were identified — component values, color bands, and polarity cannot be verified without top-side photos."
+        )
+
+    if requested_flip == "auto":
+        rec_axis = str(align_info.get("recommended_flip_axis") or "horizontal").strip().lower()
+        try:
+            resolved_flip = normalize_flip_axis(rec_axis)
+            if resolved_flip == "auto":
+                resolved_flip = "horizontal"
+        except ValueError:
+            resolved_flip = "horizontal"
+    else:
+        resolved_flip = requested_flip
+
+    try:
+        rot_raw = int(align_info.get("bottom_rotation_cw", 0))
+        bottom_rotation_cw = rot_raw % 360 if rot_raw % 90 == 0 else 0
+    except (TypeError, ValueError):
+        bottom_rotation_cw = 0
+
+    pass_log.append("Bottom-to-top alignment: flip_axis='{}', bottom_rotation_cw={}°.".format(
+        resolved_flip, bottom_rotation_cw,
+    ))
+
+    board_summary = inventory.get("board_summary", {}) if isinstance(inventory, dict) else {}
+    layer_estimate = str(board_summary.get("layer_estimate") or "unknown").strip().lower()
+    multi_layer_warning = str(board_summary.get("multi_layer_warning") or "").strip()
+    if "multi" in layer_estimate and not multi_layer_warning:
+        multi_layer_warning = (
+            "Board appears to be multi-layer (3+ layers). Internal copper planes and buried traces "
+            "cannot be observed from surface photographs — verify all power, ground, and via nets with a DMM."
+        )
+
+    # --- Prepare aligned top & bottom reference images ---
+    primary_top_img = top_loaded[0][1] if top_loaded else (extra_loaded[0][1] if extra_loaded else None)
+    primary_bottom_aligned: PILImage.Image | None = None
+    primary_bottom_raw_aligned: PILImage.Image | None = None
+    gridded_top: PILImage.Image | None = None
+    gridded_bottom: PILImage.Image | None = None
+
+    flip_desc = "{}{}".format(
+        resolved_flip,
+        " + {}° CW".format(bottom_rotation_cw) if bottom_rotation_cw else "",
+    )
+
+    if primary_top_img is not None:
+        gridded_top = add_coordinate_grid(primary_top_img, header="TOP — COMPONENT SIDE ({})".format(board_name.strip()))
+
+    if bottom_loaded:
+        primary_bottom_aligned = align_bottom_photo(
+            bottom_loaded[0][1],
+            flip_axis=resolved_flip,
+            rotation_cw=bottom_rotation_cw,
+            enhance_copper=True,
+        )
+        primary_bottom_raw_aligned = align_bottom_photo(
+            bottom_loaded[0][1],
+            flip_axis=resolved_flip,
+            rotation_cw=bottom_rotation_cw,
+            enhance_copper=False,
+        )
+        gridded_bottom = add_coordinate_grid(
+            primary_bottom_aligned,
+            header="BOTTOM — ALIGNED SOLDER SIDE ({}, copper enhanced)".format(flip_desc),
+        )
+
+    # --- Step 2 (Pass 2): Aligned Both-Sides Copper Trace Tracing ---
+    _progress("Step 3/5: Pass 2 — tracing copper connections across aligned top & bottom views...")
+    pass2_imgs_raw: list[tuple[str, PILImage.Image]] = []
+    if gridded_top is not None:
+        pass2_imgs_raw.append(("Image 1: TOP (component side) with A1-D4 alignment grid.", gridded_top))
+    if gridded_bottom is not None:
+        pass2_imgs_raw.append((
+            "Image {}: ALIGNED BOTTOM (solder side, {}, copper-enhanced) with matching A1-D4 grid.".format(
+                len(pass2_imgs_raw) + 1, flip_desc,
+            ),
+            gridded_bottom,
+        ))
+    if primary_bottom_raw_aligned is not None:
+        pass2_imgs_raw.append((
+            "Image {}: ALIGNED BOTTOM raw (unenhanced, same alignment) to distinguish true copper from glare.".format(
+                len(pass2_imgs_raw) + 1,
+            ),
+            primary_bottom_raw_aligned,
+        ))
+    for idx, (p, img) in enumerate(bottom_loaded[1:], 2):
+        aligned_extra = align_bottom_photo(img, flip_axis=resolved_flip, rotation_cw=bottom_rotation_cw, enhance_copper=True)
+        pass2_imgs_raw.append((
+            "Image {}: {} [additional BOTTOM angle/raking/close-up #{}, aligned & copper-enhanced]".format(
+                len(pass2_imgs_raw) + 1, p.name, idx,
+            ),
+            aligned_extra,
+        ))
+    # Include up to 2 extra top angles/closeups if helpful for top-side traces on double-sided boards
+    if "single" not in layer_estimate:
+        for idx, (p, img) in enumerate(top_loaded[1:3], 2):
+            pass2_imgs_raw.append((
+                "Image {}: {} [additional TOP angle/close-up #{} for top-side copper traces]".format(
+                    len(pass2_imgs_raw) + 1, p.name, idx,
+                ),
+                img,
+            ))
+
+    p2_max_px, p2_max_bytes = _photo_encoding_limits(len(pass2_imgs_raw))
+    pass2_encoded = []
+    pass2_notes = []
+    for desc, pil_img in pass2_imgs_raw:
+        b64, mime, _, _ = encode_board_photo_for_vision(pil_img, max_px=p2_max_px, max_bytes=p2_max_bytes)
+        pass2_encoded.append((b64, mime))
+        pass2_notes.append("- " + desc)
+
+    inventory_text = _format_inventory_for_trace(inventory)
+    pass2_prompt = (
+        _PHOTO_TRACE_PROMPT
+        .replace("<<INVENTORY>>", inventory_text)
+        .replace("<<BOARD_NAME>>", board_name.strip())
+    )
+    pass2_prompt += "\n\nIMAGES PROVIDED:\n" + "\n".join(pass2_notes)
+    if board_notes.strip():
+        pass2_prompt += "\n\nTECHNICIAN NOTES:\n" + board_notes.strip()
+
+    all_entries: list[dict] = []
+    trace_notes: list[str] = []
+    continuity_checks: list[dict] = []
+    unresolved_regions: list[str] = []
+
+    try:
+        pass2_text = _vision_call(
+            client, pass2_encoded, pass2_prompt, max_tokens=8192, model=chosen_model,
+        )
+        spice_raw = _extract_spice_block(pass2_text)
+        entries_p2, _ = _parse_spice_lines(spice_raw)
+        all_entries = _merge_spice_entries(all_entries, entries_p2)
+
+        trace_json = _extract_json_block(pass2_text) or {}
+        trace_notes.extend(str(n) for n in (trace_json.get("trace_notes") or []) if str(n).strip())
+        unresolved_regions.extend(str(r).strip().upper() for r in (trace_json.get("unresolved_regions") or []) if str(r).strip())
+        for chk in trace_json.get("continuity_checks") or []:
+            if isinstance(chk, dict):
+                continuity_checks.append(chk)
+            elif str(chk).strip():
+                continuity_checks.append({"from": str(chk).strip(), "to": "", "reason": "Verify continuity"})
+        _apply_component_updates(inventory, trace_json.get("component_updates"))
+    except Exception as exc:
+        pass_log.append("Pass 2 warning: {}".format(exc))
+
+    inventoried_ids = {
+        _bare_designator(str(c.get("designator", "")))
+        for c in (inventory.get("components") or [])
+        if isinstance(c, dict) and str(c.get("designator", "")).strip()
+    }
+    known_ids = inventoried_ids | {_bare_designator(e["designator"]) for e in all_entries}
+    resolved_ids = _resolved_designators(all_entries)
+    uncertain_val_ids = {
+        _bare_designator(str(c.get("designator", "")))
+        for c in (inventory.get("components") or [])
+        if isinstance(c, dict) and ("?" in str(c.get("value") or "") or not str(c.get("value") or "").strip())
+    }
+    needs_refinement = (known_ids - resolved_ids) | uncertain_val_ids
+    coverage = _compute_coverage(known_ids, resolved_ids) if known_ids else 0.0
+    pass_log.append("Pass 2 (aligned copper trace, {}): netted {}/{} components ({:.0f}%), {} uncertain value(s).".format(
+        chosen_model, len(known_ids & resolved_ids), len(known_ids), coverage, len(uncertain_val_ids),
+    ))
+
+    # --- Step 3 (Pass 3): High-Resolution Aligned 2x2 Quadrant Refinement ---
+    refine_calls = 0
+    refine_budget = min(4, _hard_call_budget()) if _hard_call_budget() > 0 else 0
+    if (
+        detail_crops
+        and refine_budget > 0
+        and primary_top_img is not None
+        and (needs_refinement or unresolved_regions or coverage < COVERAGE_TARGET)
+    ):
+        _progress("Step 4/5: Pass 3 — high-res aligned quadrant refinement ({} targets)...".format(len(needs_refinement)))
+        quads = crop_aligned_quadrants(primary_top_img, primary_bottom_aligned, grid=(2, 2), overlap=0.14)
+
+        # Build component position map to score which quadrants contain unresolved targets
+        comp_pos_map: dict[str, tuple[float, float]] = {}
+        comp_cell_map: dict[str, str] = {}
+        for c in inventory.get("components") or []:
+            if not isinstance(c, dict):
+                continue
+            d = _bare_designator(str(c.get("designator", "")))
+            pos = c.get("position")
+            if isinstance(pos, (list, tuple)) and len(pos) >= 2:
+                try:
+                    comp_pos_map[d] = (float(pos[0]), float(pos[1]))
+                except (TypeError, ValueError):
+                    pass
+            if c.get("grid_cell"):
+                comp_cell_map[d] = str(c["grid_cell"]).strip().upper()
+
+        scored_quads: list[tuple[int, list[str], dict]] = []
+        for q in quads:
+            x0, y0, x1, y1 = q["bbox"]
+            q_cells = set(q["cells"])
+            q_targets: list[str] = []
+            for desig in sorted(needs_refinement):
+                pos = comp_pos_map.get(desig)
+                cell = comp_cell_map.get(desig, "")
+                if pos is not None:
+                    if x0 <= pos[0] <= x1 and y0 <= pos[1] <= y1:
+                        q_targets.append(desig)
+                elif cell and cell in q_cells:
+                    q_targets.append(desig)
+                elif not pos and not cell:
+                    q_targets.append(desig)
+            region_hits = sum(1 for reg in unresolved_regions if reg in q_cells)
+            score = len(q_targets) * 2 + region_hits
+            if score > 0:
+                scored_quads.append((score, q_targets, q))
+
+        # Encode prompt-cached overview pair once for all Pass 3 calls
+        cached_overviews: list[tuple] = []
+        if gridded_top is not None:
+            ot_b64, ot_mime, _, _ = encode_board_photo_for_vision(gridded_top, max_px=1400, max_bytes=1_000_000)
+            cached_overviews.append((ot_b64, ot_mime, True))
+        if gridded_bottom is not None:
+            ob_b64, ob_mime, _, _ = encode_board_photo_for_vision(gridded_bottom, max_px=1400, max_bytes=1_000_000)
+            cached_overviews.append((ob_b64, ob_mime, True))
+
+        newly_resolved: set[str] = set()
+        values_updated = 0
+        for _score, q_targets, q in sorted(scored_quads, key=lambda item: -item[0]):
+            if refine_calls >= refine_budget:
+                break
+            active_targets = [
+                d for d in q_targets
+                if d not in resolved_ids or d in uncertain_val_ids
+            ]
+            if not active_targets and not (set(unresolved_regions) & set(q["cells"])):
+                continue
+
+            refine_calls += 1
+            quad_images: list[tuple] = list(cached_overviews)
+            qt_b64, qt_mime, _, _ = encode_board_photo_for_vision(q["top"], max_px=1800, max_bytes=1_800_000)
+            quad_images.append((qt_b64, qt_mime))
+            if q["bottom"] is not None:
+                qb_b64, qb_mime, _, _ = encode_board_photo_for_vision(q["bottom"], max_px=1800, max_bytes=1_800_000)
+                quad_images.append((qb_b64, qb_mime))
+
+            existing_resolved_lines = "\n".join(
+                entry["raw"] for entry in all_entries if _resolved_designators([entry])
+            ) or "(none yet)"
+            target_desc = "\n".join("- {}".format(d) for d in active_targets) if active_targets else "- Review occluded traces in cells {}".format(", ".join(q["cells"]))
+
+            q_prompt = (
+                _PHOTO_QUADRANT_REFINE_PROMPT
+                .replace("<<QUAD_LABEL>>", q["label"])
+                .replace("<<QUAD_BBOX>>", str(q["bbox"]))
+                .replace("<<QUAD_CELLS>>", ", ".join(q["cells"]))
+                .replace("<<TARGETS>>", target_desc)
+                .replace("<<EXISTING_NETS>>", existing_resolved_lines)
+            )
+            try:
+                q_text = _vision_call(
+                    client, quad_images, q_prompt, max_tokens=4096, model=chosen_model,
+                )
+            except Exception as exc:
+                pass_log.append("Pass 3 ({} quadrant): {}".format(q["label"], exc))
+                continue
+
+            q_spice = _extract_spice_block(q_text)
+            q_entries, _ = _parse_spice_lines(q_spice)
+            for entry in q_entries:
+                bare = _bare_designator(entry["designator"])
+                if bare not in resolved_ids:
+                    all_entries = _merge_spice_entries(all_entries, [entry])
+                    if _resolved_designators([entry]):
+                        resolved_ids.add(bare)
+                        newly_resolved.add(bare)
+
+            q_json = _extract_json_block(q_text) or {}
+            values_updated += _apply_component_updates(inventory, q_json.get("component_updates"))
+            uncertain_val_ids = {
+                _bare_designator(str(c.get("designator", "")))
+                for c in (inventory.get("components") or [])
+                if isinstance(c, dict) and ("?" in str(c.get("value") or "") or not str(c.get("value") or "").strip())
+            }
+            for chk in q_json.get("continuity_checks") or []:
+                if isinstance(chk, dict):
+                    continuity_checks.append(chk)
+                elif str(chk).strip():
+                    continuity_checks.append({"from": str(chk).strip(), "to": "", "reason": "Verify continuity"})
+
+        pass_log.append(
+            "Pass 3 (high-res aligned 2x2 quadrants, {}/{} calls): +{} newly netted ({}), {} value update(s).".format(
+                refine_calls, refine_budget, len(newly_resolved),
+                ", ".join(sorted(newly_resolved)) if newly_resolved else "none",
+                values_updated,
+            )
+        )
+    elif detail_crops:
+        pass_log.append("Pass 3 (quadrant refinement): skipped (no unresolved targets or budget=0).")
+
+    # --- Step 4: Electrical & PCB Sanity Validation ---
+    all_entries, sanity_warnings = _validate_spice_entries(all_entries)
+    resolved_entries = [e for e in all_entries if _resolved_designators([e])]
+    unresolved_entries = [e for e in all_entries if not _resolved_designators([e])]
+    resolved_ids = _resolved_designators(all_entries)
+    known_ids = inventoried_ids | {_bare_designator(e["designator"]) for e in all_entries}
+    still_unresolved = sorted(known_ids - resolved_ids)
+    coverage = _compute_coverage(known_ids, resolved_ids) if known_ids else 0.0
+
+    # Auto-add actionable DMM verification items for any remaining uncertain values/traces
+    seen_checks: set[str] = set()
+    deduped_checks: list[dict] = []
+    for chk in continuity_checks:
+        key = "{}|{}|{}".format(chk.get("from", ""), chk.get("to", ""), chk.get("reason", "")).lower().strip()
+        if key and key not in seen_checks:
+            seen_checks.add(key)
+            deduped_checks.append(chk)
+
+    for c in inventory.get("components") or []:
+        if not isinstance(c, dict):
+            continue
+        desig = _bare_designator(str(c.get("designator", "")))
+        val = str(c.get("value") or "").strip()
+        if not val or "?" in val:
+            reason = "Confirm value (observed: '{}') — measure or take closer photo".format(
+                c.get("markings_observed") or val or "unreadable",
+            )
+            key = "{}||{}".format(desig, reason).lower()
+            if key not in seen_checks:
+                seen_checks.add(key)
+                deduped_checks.append({"from": desig, "to": "DMM value check", "reason": reason})
+
+    for entry in unresolved_entries:
+        bare = _bare_designator(entry["designator"])
+        uncertain_nets = [n for n in entry["nodes"] if "?" in n]
+        if uncertain_nets:
+            reason = "Trace connection uncertain ({}) — beep continuity to adjacent pads".format(", ".join(uncertain_nets))
+            key = "{}|continuity|{}".format(bare, ",".join(uncertain_nets)).lower()
+            if key not in seen_checks:
+                seen_checks.add(key)
+                deduped_checks.append({"from": bare, "to": ", ".join(uncertain_nets), "reason": reason})
+
+    # --- Step 5: Assemble Circuit JSON, SPICE, Visual Schematic & Save ---
+    _progress("Step 5/5: Building circuit JSON, SPICE netlist, and schematic diagram...")
+    board_slug = _slugify_name(board_name) or "reconstructed-board"
+    board_id_safe = _safe_filename(board_name.strip().upper())
+
+    recon_meta = {
+        "version": 1,
+        "updatedAt": datetime.now().astimezone().isoformat(),
+        "model": chosen_model,
+        "flipAxis": resolved_flip,
+        "bottomRotationCW": bottom_rotation_cw,
+        "layerEstimate": layer_estimate,
+        "multiLayerWarning": multi_layer_warning,
+        "photos": photo_records,
+        "alignmentLandmarks": list(align_info.get("landmarks") or []),
+        "traceNotes": trace_notes,
+        "continuityChecks": deduped_checks,
+        "sanityWarnings": sanity_warnings,
+    }
+    circuit_json = _build_photo_circuit_json(
+        board_name, inventory, resolved_entries, unresolved_entries, recon_meta,
+    )
+
+    # Build SPICE text
+    spice_lines = [
+        "* SPICE Netlist: {} (reconstructed from PCB photographs)".format(board_name.strip()),
+        "* Source photos: {} top, {} bottom, {} additional | Alignment: {}".format(
+            len(top_loaded), len(bottom_loaded), len(extra_loaded), flip_desc,
+        ),
+        "* DRAFT: verify component values, transistor pinouts, and copper traces with a DMM before use.",
+        "*",
+    ]
+    for entry in all_entries:
+        spice_lines.append(entry["raw"] if _resolved_designators([entry]) else "* UNRESOLVED: " + entry["raw"])
+    spice_lines.append(".END")
+    spice_text = "\n".join(spice_lines)
+
+    # Render deterministic SVG + PNG schematic diagram
+    svg_text = ""
+    schematic_img: PILImage.Image | None = None
+    if render_schematic:
+        try:
+            subtitle = "DRAFT FROM PCB PHOTOS ({}T/{}B/{}E) | {} | {}/{} NETTED | VERIFY WITH DMM".format(
+                len(top_loaded), len(bottom_loaded), len(extra_loaded),
+                layer_estimate.upper(), len(known_ids & resolved_ids), len(known_ids),
+            )
+            svg_text = render_schematic_svg(
+                circuit_json, unresolved_entries=unresolved_entries, subtitle=subtitle,
+            )
+            schematic_img = rasterize_schematic_svg(svg_text)
+        except Exception as exc:
+            pass_log.append("Schematic rendering warning: {}".format(exc))
+
+    # Persist artifacts to disk
+    saved_files: list[str] = []
+    if save_output:
+        try:
+            target_manual = _find_manual_dir(manual_name) if manual_name.strip() else None
+            if target_manual is not None:
+                out_dir = target_manual / "_circuits"
+                out_dir.mkdir(parents=True, exist_ok=True)
+                json_path = _save_circuit_json(target_manual, board_id_safe, circuit_json)
+                file_prefix = board_id_safe
+            else:
+                if manual_name.strip():
+                    pass_log.append("Manual '{}' not found; saved artifacts under _reconstructed/{}/ instead.".format(
+                        manual_name.strip(), board_slug,
+                    ))
+                out_dir = MANUALS_DIR / "_reconstructed" / board_slug
+                out_dir.mkdir(parents=True, exist_ok=True)
+                json_path = _save_circuit_json(out_dir, board_id_safe, circuit_json)
+                file_prefix = board_slug
+
+            saved_files.append(str(json_path))
+
+            cir_path = out_dir / "{}-netlist.cir".format(file_prefix)
+            cir_path.write_text(spice_text + "\n", encoding="utf-8")
+            saved_files.append(str(cir_path))
+
+            if svg_text:
+                svg_path = out_dir / "{}-schematic.svg".format(file_prefix)
+                svg_path.write_text(svg_text, encoding="utf-8")
+                saved_files.append(str(svg_path))
+
+            if schematic_img is not None:
+                png_path = out_dir / "{}-schematic.png".format(file_prefix)
+                schematic_img.save(png_path, format="PNG", optimize=True)
+                saved_files.append(str(png_path))
+
+            if primary_top_img is not None and primary_bottom_aligned is not None:
+                align_img = create_alignment_comparison(
+                    primary_top_img, primary_bottom_aligned, flip_note=flip_desc,
+                )
+                align_path = out_dir / "{}-alignment.png".format(file_prefix)
+                align_img.save(align_path, format="PNG", optimize=True)
+                saved_files.append(str(align_path))
+        except Exception as exc:
+            pass_log.append("Could not save one or more output artifacts: {}".format(exc))
+
+    # --- Build comprehensive Markdown report ---
+    report: list[str] = [
+        "# Reconstructed Schematic: {}".format(board_name.strip()),
+        "",
+        "Photos analyzed: **{}** ({} top, {} bottom, {} additional) | Model: `{}` | Alignment: `{}` | Layer estimate: `{}`".format(
+            len(all_paths), len(top_loaded), len(bottom_loaded), len(extra_loaded),
+            chosen_model, flip_desc, layer_estimate,
+        ),
+        "",
+        "> **DRAFT RECONSTRUCTION FROM BOARD PHOTOS ALONE**: Verify uncertain values (`?`), semiconductor pinouts, and obscured copper traces with a multimeter before powering or modifying the circuit.",
+    ]
+
+    for warn in warnings_banner:
+        report.append("> **WARNING**: {}".format(warn))
+    if multi_layer_warning:
+        report.append("> **MULTI-LAYER WARNING**: {}".format(multi_layer_warning))
+    report.append("")
+
+    if board_summary.get("circuit_function_hypothesis"):
+        report.append("## Circuit Overview")
+        report.append(str(board_summary["circuit_function_hypothesis"]))
+        if board_summary.get("board_type"):
+            report.append("- Board type: {}".format(board_summary["board_type"]))
+        if board_summary.get("silkscreen_present") is False:
+            report.append("- Silkscreen: **None printed** — provisional designators were assigned left-to-right, top-to-bottom.")
+        for note in board_summary.get("damage_or_rework_notes") or []:
+            report.append("- Visual observation: {}".format(note))
+        report.append("")
+
+    report.append("## Reconstruction Passes")
+    for entry in pass_log:
+        report.append("- {}".format(entry))
+    if align_info.get("landmarks"):
+        report.append("- Alignment landmarks: {}".format("; ".join(str(x) for x in align_info["landmarks"][:5])))
+    report.append("")
+
+    report.append("## Summary")
+    report.append("- Components identified: **{}**".format(len(circuit_json.get("components", []))))
+    report.append("- Components with resolved connections: **{}** ({:.0f}% coverage)".format(
+        len(known_ids & resolved_ids), coverage,
+    ))
+    report.append("- Resolved nets: **{}**".format(len(circuit_json.get("nets", []))))
+    report.append("- Unresolved / uncertain components: **{}**".format(len(still_unresolved)))
+    report.append("")
+
+    blocks_list = circuit_json.get("functionalBlocks", [])
+    if blocks_list:
+        report.append("## Functional Blocks")
+        for blk in blocks_list:
+            cids = ", ".join(blk.get("componentIDs", []))
+            desc = " — {}".format(blk["description"]) if blk.get("description") else ""
+            report.append("- **{}** ({}){}".format(blk.get("name") or blk.get("id"), cids or "none", desc))
+        report.append("")
+
+    # Component BOM table
+    comps_list = circuit_json.get("components", [])
+    if comps_list:
+        report.append("## Component Inventory (BOM)")
+        report.append("| Designator | Type | Value | Grid | Package | Markings / Notes | Conf. |")
+        report.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for c in comps_list:
+            markings = c.get("markingsObserved") or c.get("description") or ""
+            report.append("| {} | {} | {} | {} | {} | {} | {} |".format(
+                c["designator"],
+                c.get("type", ""),
+                c.get("value", "?") or "?",
+                c.get("gridCell", ""),
+                c.get("package", ""),
+                markings.replace("|", "/")[:80],
+                c.get("confidence", ""),
+            ))
+        report.append("")
+
+    if trace_notes:
+        report.append("## Traced Copper Paths & Power Rails")
+        for tn in trace_notes:
+            report.append("- {}".format(tn))
+        report.append("")
+
+    if sanity_warnings:
+        report.append("## Electrical Sanity Warnings")
+        for w in sanity_warnings:
+            report.append("- {}".format(w))
+        report.append("")
+
+    if deduped_checks:
+        report.append("## DMM Continuity & Verification Checklist")
+        for chk in deduped_checks:
+            frm = chk.get("from", "?")
+            to = chk.get("to", "")
+            reason = chk.get("reason", "")
+            if to:
+                report.append("- **{} ↔ {}**: {}".format(frm, to, reason))
+            else:
+                report.append("- **{}**: {}".format(frm, reason))
+        report.append("")
+
+    report.append("## SPICE Netlist")
+    report.append("```spice")
+    report.append(spice_text)
+    report.append("```")
+    report.append("")
+
+    if saved_files:
+        # Save the markdown report alongside the other artifacts
+        try:
+            report_path = out_dir / "{}-report.md".format(file_prefix)
+            saved_files.append(str(report_path))
+            report.append("## Saved Artifacts")
+            for sf in saved_files:
+                report.append("- `{}`".format(sf))
+            report_text = "\n".join(report)
+            report_path.write_text(report_text + "\n", encoding="utf-8")
+        except Exception:
+            report.append("## Saved Artifacts")
+            for sf in saved_files:
+                report.append("- `{}`".format(sf))
+            report_text = "\n".join(report)
+    else:
+        report_text = "\n".join(report)
+
+    result: list = [TextContent(type="text", text=report_text)]
+    if render_schematic and schematic_img is not None:
+        try:
+            result.append(_encode_pil_for_mcp(schematic_img))
+        except Exception:
+            pass
+    return result
 
 
 # ---------------------------------------------------------------------------
