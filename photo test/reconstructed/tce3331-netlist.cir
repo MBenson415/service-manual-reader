@@ -1,0 +1,46 @@
+* SPICE Netlist: TCE3331 (reconstructed from PCB photographs)
+* Source photos: 4 top, 3 bottom, 0 additional | Alignment: vertical
+* DRAFT: verify component values, transistor pinouts, and copper traces with a DMM before use.
+*
+* UNRESOLVED: J1 GND VIN? n2? HDR3
+* UNRESOLVED: IC1 n7? n8? n9? n10? n11? n12? n13? n14? n15? n16? n17? n18? n19? n20? n21? n22? AS-516
+* UNRESOLVED: X_M1 n_i1? n_i2? n_i3? n_i4? n_i5? n_m1_6? n_m1_7? n_m1_8? n_m1_9? BUS1? MODULE10
+* UNRESOLVED: X_M2 n_q1c? n_i5? n_i6? n_i7? n_m2_5? n_m2_6? n_m2_7? n_m2_8? n_q2c? BUS1? MODULE10
+* UNRESOLVED: Q1 n_q1c? n_q1b? n_q1e? NPN_TO92
+* UNRESOLVED: Q2 n_q2c? n_q2b? n_q2e? NPN
+* UNRESOLVED: D1 n11? n15? 1N4148
+* UNRESOLVED: R1 n2? n17? 220k
+* UNRESOLVED: R2 n4? n18? 51k
+* UNRESOLVED: R3 n10? n19? 2.2k
+* UNRESOLVED: R4 n16? n20? 5.1k
+R5 n_r5a n_r5b 33k
+R6 n_r6a n_r6b 43k
+R7 n_r7a n_r7b 1k
+R8 n_r8a n_r8b 270k
+R9 n_r9a n_r9b 47k
+R10 n_r10a n_r10b 10k
+R11 n_r11a n_r11b 22k
+* UNRESOLVED: R12 n_r12a? n_r12b? 10k
+* UNRESOLVED: R13 n_r13a? n_r13b? 10k
+* UNRESOLVED: R14 n_r14a? n_r14b? 1k
+* UNRESOLVED: R15 n_r15a? n_r15b? 4.7k
+R16 n_r16a n_r16b 4.7k
+* UNRESOLVED: C1 n7? n8? 100n
+* UNRESOLVED: C2 n9? n10? 10n
+* UNRESOLVED: C3 n11? n12? 10n
+* UNRESOLVED: C4 n13? n14? 100n
+C5 n_c5a n_c5b 0.01u
+* UNRESOLVED: C6 n_c6a n_c6b 10n?
+* UNRESOLVED: C7 n4? GND 220u
+* UNRESOLVED: C8 n5? GND 100u
+* UNRESOLVED: C9 n6? GND 47u
+* UNRESOLVED: C10 n_r6b? BUS1? UNK
+* UNRESOLVED: C11 n_c11p? GND? 47u
+* UNRESOLVED: C12 n_c12p? GND? 10u
+C13 n_c13p n_c13n 2.2u
+* UNRESOLVED: S1 n_s1a n_s1b? n_s1c? SPDT
+S2 n_s2a n_s2b n_s2c SPDT
+* UNRESOLVED: JP1 n2? n16? 0
+JP2 n_jp2a n_jp2b 0
+W1 n_w1a n_w1b 0
+.END

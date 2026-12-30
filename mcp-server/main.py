@@ -17,6 +17,8 @@ Tools:
   - cross_check_schematic: Compare schematic vs parts list with local OCR + targeted vision crops
   - generate_netlist: Trace connections on a schematic and produce a validated SPICE netlist
   - construct_schematic_from_photos: Reconstruct a schematic, BOM, and SPICE netlist from both-sides multi-angle PCB photos alone
+  - mouser_search: Search Mouser Electronics API for live part numbers, pricing, stock, MOQ, and datasheets
+  - mouser_order: Verify a parts list against Mouser API, build an import-ready BOM CSV, and optionally populate a Mouser Cart
 """
 
 from __future__ import annotations
@@ -65,12 +67,14 @@ MANUALS_DIR = SCHEMATICS_DIR
 CONVERT_SCRIPT = Path(__file__).resolve().parent.parent / "convert.py"
 
 sys.path.insert(0, str(CONVERT_SCRIPT.parent))
+import mouser_client
 import ocr_engine
 from schematic_imaging import (
     BOARD_PHOTO_EXTENSIONS,
     add_coordinate_grid,
     align_bottom_photo,
     create_alignment_comparison,
+    create_quadrant_comparison,
     crop_aligned_quadrants,
     detect_content_bbox,
     encode_board_photo_for_vision,
@@ -2093,6 +2097,8 @@ def _parse_spice_lines(text: str) -> tuple[list[dict], set[str]]:
         line = line.strip()
         if not line or line.startswith("*") or line.startswith(".") or "NONE_FOUND" in line:
             continue
+        # Normalize stray whitespace before trailing uncertainty marker (e.g. "SPST ?" -> "SPST?")
+        line = re.sub(r"\s+\?$", "?", line)
 
         # Try 3-terminal (transistor / potentiometer / 3-pin regulator)
         m3 = _SPICE_3TERM.match(line)
@@ -2963,8 +2969,15 @@ markings, relay coil ratings, and connector pin labels.
    - Decode 4-band and 5-band resistor color codes from the RGB colors. Record \
 the exact color bands observed in "markings_observed". If lighting/glare makes \
 any band ambiguous (e.g. brown vs red vs orange), append "?" to the value!
-   - Also inspect BOTTOM photos for underside SMD components, silkscreen polarity \
-markers, wire jumpers, or copper labels.
+   - Also inspect BOTTOM photos for underside SMD or through-hole components \
+(e.g. slide switches, jacks, or pots mounted on the solder side), wire jumpers, \
+bodge/rework wires, lifted traces, or copper labels. If photos show different \
+repair stages (e.g. before/after recap), note changes in "damage_or_rework_notes".
+   - If vertical daughterboards / COB modules are soldered to the board, include \
+each module as a multi-pin component (type "module" or "ic") with its header pins.
+   - Look closely for DIP IC pin-1 markers (semicircle end notch or molded circular \
+dot on the package body) and note pin 1's position in "pinout_note". Always list \
+explicit pin arrays (e.g. ["1","2",...,"16"]), NEVER summary strings like ["1-16"] or ["edge pins"].
    - If the board has NO silkscreen designators, assign systematic provisional \
 designators (R1, R2, C1, Q1, D1, IC1, J1...) ordered left-to-right, top-to-bottom, \
 and set "silkscreen_printed": false.
@@ -2986,7 +2999,10 @@ traces or modern 4+ layer construction).
 and add an entry in "uncertainties" whenever a value, polarity, or pinout is \
 obscured or ambiguous.
 
-Respond with a SINGLE fenced ```json code block matching this schema:
+Respond with ONLY a SINGLE fenced ```json code block (no preamble or commentary). \
+Keep JSON compact: put each component on one line, omit empty optional fields \
+(only include "pinout_note" or "uncertainties" when non-empty; omit "silkscreen_printed" when true), \
+and keep "markings_observed" concise (<10 words):
 ```json
 {
   "board_summary": {
@@ -3000,46 +3016,25 @@ Respond with a SINGLE fenced ```json code block matching this schema:
   "alignment": {
     "recommended_flip_axis": "horizontal",
     "bottom_rotation_cw": 0,
-    "landmarks": ["Mounting hole top-left matches raw bottom top-right", "..."],
+    "landmarks": ["Mounting hole top-left matches raw bottom top-right"],
     "photo_roles": [
-      {"photo": "filename.jpg", "side": "top", "angle": "overhead", "useful_for": "layout & silkscreen"}
+      {"photo": "filename.jpg", "side": "top", "angle": "overhead"}
     ]
   },
   "components": [
-    {
-      "designator": "R1",
-      "silkscreen_printed": true,
-      "type": "resistor",
-      "value": "4.7k",
-      "markings_observed": "yellow-violet-red-gold bands",
-      "source_photos": ["top_overhead.jpg"],
-      "package": "axial 1/4W",
-      "side": "top",
-      "position": [0.24, 0.31],
-      "grid_cell": "A2",
-      "pins": ["1", "2"],
-      "pinout_note": "",
-      "confidence": "high",
-      "uncertainties": []
-    }
+    {"designator": "R1", "type": "resistor", "value": "4.7k", "markings_observed": "yel-vio-red-gold", "package": "axial", "side": "top", "position": [0.24, 0.31], "grid_cell": "A2", "pins": ["1", "2"], "confidence": "high"}
   ],
   "power_rails_and_connectors": [
-    "J1: 3-pin power header at A1 (red=+15V?, black=GND, blue=-15V?)"
+    "J1: 3-pin header at A4 (red, white, blue wires)"
   ],
   "functional_blocks": [
-    {
-      "id": "power_supply",
-      "name": "Power Supply & Filtering",
-      "description": "Input filtering and voltage rails",
-      "color": "red",
-      "componentIDs": ["J1", "C1", "C2"]
-    }
+    {"id": "power_supply", "name": "Power Supply", "description": "Filtering", "color": "red", "componentIDs": ["J1", "C1"]}
   ]
 }
 ```
 Valid component "type" values: resistor, potentiometer, capacitor, \
 capacitor_electrolytic, inductor, diode, zener, led, transistor_npn, \
-transistor_pnp, transistor, mosfet, ic, connector, fuse, switch, relay, \
+transistor_pnp, transistor, mosfet, ic, module, connector, fuse, switch, relay, \
 transformer, crystal, jumper, test_point, component.
 Valid block "color" values: red, blue, green, orange, purple, yellow, teal, slate."""
 
@@ -3050,67 +3045,70 @@ tracks across aligned component-side and solder-side photographs to produce a \
 validated SPICE netlist.
 
 COORDINATE SYSTEM (CRITICAL):
-- The TOP (component side) image and the ALIGNED BOTTOM (solder side) image have \
-been geometrically mirrored/rotated into the **EXACT SAME A1–D4 coordinate frame**.
-- A through-hole component sitting at grid cell B2 (x=0.35, y=0.40) on the TOP \
-photo has its solder pads at the **SAME grid cell B2 (x=0.35, y=0.40)** on the \
-ALIGNED BOTTOM photo!
-- Both copper-enhanced (Lab CLAHE) and raw aligned bottom views may be shown: use \
-the copper-enhanced view to follow faint traces under soldermask, and cross-check \
-against the raw view so specular light reflections are never mistaken for copper.
+- Image 1 is a SIDE-BY-SIDE aligned comparison with matching A1–D4 grid cells: \
+TOP (component side) on the LEFT, and ALIGNED BOTTOM (solder side, geometrically \
+mirrored/rotated into the exact same coordinate frame + copper enhanced) on the RIGHT.
+- A through-hole component at cell B2 (x=0.35, y=0.40) on the LEFT half has its \
+solder pads at the **EXACT SAME cell B2 (x=0.35, y=0.40)** on the RIGHT half!
+- Additional full-resolution enhanced and raw aligned bottom views follow so you \
+can zoom into fine tracks and distinguish real copper from glare.
 
 COMPONENT INVENTORY FROM PASS 1:
 <<INVENTORY>>
 
-STRICT COPPER-TRACING RULES:
-1. First identify the ground pour / common return trace (GND — usually the widest \
-copper island connecting mounting holes, electrolytic '-' pads, shield/ground pins) \
-and power rails (VCC, VEE, +15V, -15V, +B, -B, AC_IN, etc.).
-2. For each component in the inventory, locate its exact solder pads on the aligned \
-bottom view (and any top-side traces on double-sided boards), then trace every \
-continuous copper track, via, and wire jumper (JP/W) from pad to pad.
-3. Share the EXACT SAME net name (GND, VCC, or n1, n2, n3...) for all component \
-pins physically joined by continuous copper.
-4. **ANTI-HALLUCINATION**:
-   - ONLY connect pins where you can visibly follow continuous copper (or a visible \
-jumper/via) between pads.
-   - NEVER assume a connection just because "typical circuits connect them".
-   - If a trace disappears under an IC, capacitor, relay, heatsink, glare, or \
-suspected inner PCB layer, append "?" to the node name (e.g. n7?) and add a \
-specific multimeter continuity check in the JSON notes!
+STEP-BY-STEP COPPER-TRACING METHOD:
+1. **Copper Islands FIRST (do NOT wait for silkscreen rail names!)**:
+   - Scan the aligned bottom copper side and list every distinct continuous copper \
+island/bus/track you can visibly follow.
+   - Assign each continuous copper island a clean net name: use GND or VCC/VEE when \
+electrolytic cap '-' / '+' stripes or connector/switch layout make polarity clear, \
+otherwise use clean physical net names (`BUS1`, `n1`, `n2`, `n3`, ...).
+   - **CRITICAL DISTINCTION**: A continuous visible copper track connecting Pad A to \
+Pad B IS a **CONFIRMED** electrical net (NO `?` suffix!), even if the board has no \
+silkscreen labels or you don't yet know its DC voltage!
+2. **Map each Pass 1 component's solder pads onto those copper islands**:
+   - Use ONLY the exact designators from the Pass 1 inventory above — NEVER invent \
+new duplicate designators or range entries like "R1-R16".
+   - Follow each visible copper track from pad to pad across the aligned bottom view \
+(and through component-side bare wire jumpers JP1/JP2, which bridge their two end pads!).
+   - All pads physically touching the SAME continuous copper island MUST share the \
+EXACT SAME net name (e.g. `BUS1`, `n1`, `n2`, ...).
+   - NEVER emit lazy disconnected placeholder nets like `R1 nR1_1? nR1_2?` for pads \
+whose copper tracks are visibly clear! Actually trace the copper!
+3. **Honest uncertainty (targeted, NOT blanket)**:
+   - Append `?` ONLY to a specific pin whose copper trace is genuinely occluded (e.g., \
+hidden under a metal slide switch can, vertical daughterboard edge, flux/glare, or \
+suspected inner PCB layer), and log a specific pad-to-pad DMM check for it.
    - Each terminal of a 2-pin passive (R, C, L, D) must connect to DIFFERENT nets \
-(never short both pins to the same net unless a literal solder bridge exists).
-   - SPICE values must have NO spaces (e.g. 4.7k, 470u, 2SC1815, NE5532, 1N4148).
-   - For transistors, use node order: collector base emitter (Q1 col base emit NPN).
-   - For potentiometers, use node order: end1 wiper end2 (VR1 cw wiper ccw 10k).
-   - For electrolytic capacitors, use node order: positive negative (C1 pos neg 470u).
-   - For diodes/LEDs/zeners, use node order: anode cathode (D1 anode cathode 1N4148).
-   - For multi-pin ICs and connectors, prefix with X_ and list pin 1..N in order:
-     X_IC1 p1 p2 p3 p4 p5 p6 p7 p8 NE5532
-     X_J1 p1 p2 p3 CONN
+unless a literal solder bridge is visible.
+   - SPICE values must have NO spaces and no space before `?` (e.g. 4.7k, 470u, \
+2SC1815, AS-516, 1N4148, 10k?, UNK).
+   - Pin orders: transistor `Q1 col base emit NPN`; pot `VR1 cw wiper ccw 10k`; \
+electrolytic `C1 pos neg 470u`; diode `D1 anode cathode 1N4148`; \
+multi-pin IC/module/switch/connector `X_IC1 p1 p2 ... PART` (pin 1..N in order).
 
-OUTPUT FORMAT — return TWO fenced blocks (a ```spice block and a ```json block):
+OUTPUT FORMAT — return ONLY TWO concise fenced blocks (a ```spice block and a compact ```json block, no prose outside the blocks):
 
 ```spice
 * SPICE Netlist: <<BOARD_NAME>>
-R1 VCC n1 4.7k
-C1 n1 GND 470u
+R1 BUS1 n1 4.7k
+C1 n1 BUS1 470u
 Q1 VCC n1 n2 NPN
-X_IC1 n2 n3 n4 GND n5 n6 n7 VCC NE5532
+X_IC1 n2 n3 n4 BUS1 n5 n6 n7 VCC AS-516
 .END
 ```
 
 ```json
 {
   "trace_notes": [
-    "Wide GND pour along bottom edge (A4-D4) joins J1.2, C1.-, IC1.4"
+    "BUS1: wide copper strip across B2-D2 joins SW1.1, IC1.8, and C5.-"
   ],
-  "unresolved_regions": ["B2", "C3"],
+  "unresolved_regions": ["B3"],
   "continuity_checks": [
-    {"from": "IC1 pin 7", "to": "R4 pin 1", "reason": "Trace passes under C3 body"}
+    {"from": "M1 pin 1", "to": "IC1 pin 12", "reason": "Pad obscured by vertical module edge"}
   ],
   "component_updates": [
-    {"designator": "C1", "value": "470uF 35V", "markings_observed": "+ polarity verified on bottom silkscreen"}
+    {"designator": "R1", "value": "220k", "markings_observed": "red-red-yel-gold"}
   ]
 }
 ```"""
@@ -3118,31 +3116,31 @@ X_IC1 n2 n3 n4 GND n5 n6 n7 VCC NE5532
 
 _PHOTO_QUADRANT_REFINE_PROMPT = """\
 You are refining a PCB-photo schematic reconstruction using high-resolution \
-aligned crops of the **<<QUAD_LABEL>>** quadrant (normalized bounds <<QUAD_BBOX>>, grid cells <<QUAD_CELLS>>).
+aligned crops of the **<<QUAD_LABEL>>** quadrant (normalized bounds <<QUAD_BBOX>>, board cells <<QUAD_CELLS>>).
 
 IMAGES PROVIDED:
-- Images 1-2: Full-board gridded overviews (TOP component side, then ALIGNED BOTTOM solder side).
-- Image 3: High-resolution full-color crop of TOP component side in this quadrant.
-- Image 4 (if present): High-resolution copper-enhanced crop of ALIGNED BOTTOM solder side in this EXACT same quadrant.
+- Image 1: Full-board side-by-side gridded overview (TOP left | ALIGNED BOTTOM right).
+- Image 2: High-resolution side-by-side 3x3 sub-gridded crop of THIS QUADRANT (TOP left | ALIGNED BOTTOM COPPER right).
+- Images 3-4: Clean full-resolution ungridded TOP crop and ALIGNED BOTTOM copper crop for fine color-band and solder-pad reading.
 
-TARGET COMPONENTS / TRACES TO RESOLVE IN THIS QUADRANT:
+TARGET PASS-1 COMPONENTS TO RESOLVE IN THIS QUADRANT (use ONLY these exact designators — do NOT invent new designators):
 <<TARGETS>>
 
 ALREADY RESOLVED NETLIST LINES (reuse these EXACT net names when a trace visibly connects to them):
 <<EXISTING_NETS>>
 
 INSTRUCTIONS:
-1. Carefully inspect the high-resolution TOP crop to clarify any uncertain resistor \
-color bands, capacitor markings, diode bands, or transistor/IC labels for the target \
-components.
-2. Carefully inspect the high-resolution ALIGNED BOTTOM crop to trace the exact copper \
-connections for the target components.
-3. Only output resolved SPICE lines where the copper path is visibly clear. Keep \
-truly obscured connections suffixed with "?" and list DMM continuity checks.
-4. SPICE values must have NO spaces.
+1. Read exact resistor color bands, film cap codes (e.g. 103J = 10nF, 104J = 100nF), \
+electrolytic values, and diode/transistor markings from the high-res TOP crop, and \
+report every clarified value in `component_updates` AND in the SPICE line!
+2. Trace visible continuous copper tracks between pads on the high-res ALIGNED BOTTOM \
+crop. Any visibly continuous copper join is a CONFIRMED net (NO `?` suffix!) — reuse \
+existing global net names (`BUS1`, `GND`, `VCC`, `n1`...) wherever continuous copper joins them.
+3. Only keep `?` on pins genuinely hidden under components, glare, or solder blobs.
+4. SPICE values must have NO spaces (never write "SPST ?").
 
-Respond with a ```spice block for refined components (or NONE_FOUND inside it) and \
-an optional ```json block for component value updates and remaining continuity checks:
+Respond with ONLY a ```spice block for refined target components (or NONE_FOUND) and \
+a compact ```json block for component value updates and remaining continuity checks:
 ```spice
 R12 n3 n4 10k
 ```
@@ -3168,7 +3166,7 @@ def _natural_filename_key(path: Path) -> list:
 
 
 def _classify_photo_side_by_name(path: Path) -> str:
-    tokens = {tok for tok in re.split(r"[^a-z0-9]+", path.stem.lower()) if tok}
+    tokens = set(re.findall(r"[a-z]+", path.stem.lower()))
     has_top = bool(tokens & _TOP_FILENAME_TOKENS)
     has_bottom = bool(tokens & _BOTTOM_FILENAME_TOKENS)
     if has_top and not has_bottom:
@@ -3185,7 +3183,7 @@ def _order_primary_first(paths: list[Path], *, auto_discovered: bool = False) ->
 
     def _score(idx_path: tuple[int, Path]) -> tuple[int, int]:
         idx, path = idx_path
-        tokens = {tok for tok in re.split(r"[^a-z0-9]+", path.stem.lower()) if tok}
+        tokens = set(re.findall(r"[a-z]+", path.stem.lower()))
         is_overhead = bool(tokens & _OVERHEAD_FILENAME_TOKENS)
         is_oblique = bool(tokens & _OBLIQUE_FILENAME_TOKENS)
         if is_overhead and not is_oblique:
@@ -3197,7 +3195,7 @@ def _order_primary_first(paths: list[Path], *, auto_discovered: bool = False) ->
         return (rank, idx)
 
     if not auto_discovered:
-        first_tokens = {tok for tok in re.split(r"[^a-z0-9]+", paths[0].stem.lower()) if tok}
+        first_tokens = set(re.findall(r"[a-z]+", paths[0].stem.lower()))
         if not (first_tokens & _OBLIQUE_FILENAME_TOKENS):
             return list(paths)
 
@@ -3393,12 +3391,21 @@ def _default_pins_for_type(comp_type: str, raw_pins: list | None) -> list[dict]:
     if raw_pins:
         result = []
         for p in raw_pins:
-            if isinstance(p, dict):
-                pid = str(p.get("id", "")).strip()
-            else:
-                pid = str(p).strip()
-            if pid:
-                result.append({"id": pid, "label": "", "netID": ""})
+            pid = str(p.get("id", "") if isinstance(p, dict) else p).strip()
+            if not pid:
+                continue
+            # Expand summary range strings like "1-16" or "1..8" into explicit pin IDs
+            range_m = re.fullmatch(r"(\d+)\s*(?:-|\.\.|~|to)\s*(\d+)", pid, re.IGNORECASE)
+            if range_m:
+                start, end = int(range_m.group(1)), int(range_m.group(2))
+                if 1 <= start < end <= 64:
+                    for n in range(start, end + 1):
+                        result.append({"id": str(n), "label": "", "netID": ""})
+                    continue
+            # Ignore non-pin descriptive placeholders like "edge pins" or "2 leads"
+            if " " in pid and len(pid) > 5:
+                continue
+            result.append({"id": pid, "label": "", "netID": ""})
         if result:
             return result
     t = (comp_type or "").lower()
@@ -3415,6 +3422,59 @@ def _default_pins_for_type(comp_type: str, raw_pins: list | None) -> list[dict]:
     if t == "test_point":
         return [{"id": "1", "label": "", "netID": ""}]
     return [{"id": "1", "label": "", "netID": ""}, {"id": "2", "label": "", "netID": ""}]
+
+
+_EXTERNAL_OR_RAIL_NET_RE = re.compile(
+    r"^(?:[ADP]?GND\d*|GROUND|0|COM|CHASSIS|EARTH|V(?:CC|DD|EE|SS|IN|OUT|BAT|BUS|REG|REF)\w*|"
+    r"[+-]\d+(?:\.\d+)?V\w*|[+-]B\d*|BUS\d*|PWR\w*|AC_?IN\d*|SPK\w*|SPEAKER\w*|SIG_?\w*|AUDIO\w*|IN\d*|OUT\d*)$",
+    re.IGNORECASE,
+)
+
+
+def _demote_isolated_stub_nets(entries: list[dict]) -> tuple[list[dict], list[str]]:
+    """Demote 'resolved' entries whose pins only reference single-pin per-component stub nets.
+
+    Prevents disconnected placeholder nets like ``R5 n_r5a n_r5b 33k`` (where neither
+    node connects to any other component pin) from falsely counting as traced connectivity.
+    """
+    pin_counts: dict[str, int] = defaultdict(int)
+    for entry in entries:
+        if not _resolved_designators([entry]):
+            continue
+        for node in entry["nodes"]:
+            pin_counts[node.upper()] += 1
+
+    cleaned: list[dict] = []
+    warnings: list[str] = []
+    demoted: list[str] = []
+    for entry in entries:
+        if not _resolved_designators([entry]):
+            cleaned.append(entry)
+            continue
+        bare = _bare_designator(entry["designator"])
+        nodes = entry["nodes"]
+        # If EVERY pin on a resolved component is a singleton non-rail/non-external net,
+        # no actual trace connection to any other component was established.
+        all_isolated = bool(nodes) and all(
+            pin_counts[n.upper()] == 1 and not _EXTERNAL_OR_RAIL_NET_RE.match(n)
+            for n in nodes
+        )
+        if all_isolated:
+            flagged = [n.rstrip("?") + "?" for n in nodes]
+            cleaned.append(dict(entry, nodes=flagged, raw="{} {} {}".format(
+                entry["designator"], " ".join(flagged), entry["value"],
+            )))
+            demoted.append(bare)
+        else:
+            cleaned.append(entry)
+
+    if demoted:
+        warnings.append(
+            "Demoted {} component(s) with only isolated single-pin stub nets (no traced join to another component): {}".format(
+                len(demoted), ", ".join(sorted(demoted)),
+            )
+        )
+    return cleaned, warnings
 
 
 def _build_photo_circuit_json(
@@ -3499,20 +3559,24 @@ def _build_photo_circuit_json(
         "nets": [],
     }
 
+    # Backfill missing/uncertain component values from any specific SPICE value read in Pass 2/3
+    generic_models = {
+        "NPN", "PNP", "D", "DIODE", "CONN", "SW", "SWITCH", "SLIDESW",
+        "RELAY", "IC", "MODULE", "TP", "JUMPER", "SPEAKER", "SPST", "SPDT", "UNK", "UNKNOWN", "0",
+    }
+    spice_vals = {
+        _bare_designator(e["designator"]): e["value"]
+        for e in (resolved_entries + unresolved_entries)
+        if e.get("value") and "?" not in e["value"] and e["value"].upper() not in generic_models
+    }
+    for comp in base_circuit["components"]:
+        cur_val = str(comp.get("value") or "").strip()
+        sv = spice_vals.get(comp["designator"].upper())
+        if sv and (not cur_val or "?" in cur_val or cur_val.upper() == "UNK"):
+            comp["value"] = sv
+
     # Apply ONLY resolved SPICE entries to saved circuit connectivity (same safety invariant as generate_netlist)
     if resolved_entries:
-        # Backfill missing/uncertain component values from resolved SPICE lines when specific
-        generic_models = {"NPN", "PNP", "D", "DIODE", "CONN", "SW", "SWITCH", "RELAY", "IC", "TP", "JUMPER"}
-        spice_vals = {
-            _bare_designator(e["designator"]): e["value"]
-            for e in resolved_entries
-            if e.get("value") and "?" not in e["value"] and e["value"].upper() not in generic_models
-        }
-        for comp in base_circuit["components"]:
-            cur_val = str(comp.get("value") or "").strip()
-            sv = spice_vals.get(comp["designator"].upper())
-            if sv and (not cur_val or "?" in cur_val):
-                comp["value"] = sv
         circuit = _spice_to_circuit_json(resolved_entries, base_circuit)
     else:
         circuit = base_circuit
@@ -3630,19 +3694,25 @@ def _apply_component_updates(inventory: dict, updates: list | None) -> int:
         if not isinstance(upd, dict):
             continue
         desig = _bare_designator(str(upd.get("designator", "")))
-        if not desig:
+        # Reject range summaries like "R1-R16" or malformed multi-word notes
+        if not desig or " " in desig or re.fullmatch(r"[A-Z]+\d+-[A-Z]*\d+", desig):
             continue
         target = by_id.get(desig)
+        new_val = str(upd.get("value") or "").strip()
         if target is None:
+            # Don't create phantom components for "UNK" summary entries
+            if new_val.upper() in {"", "?", "UNK", "UNKNOWN"}:
+                continue
             new_comp = dict(upd, designator=desig)
             comps.append(new_comp)
             by_id[desig] = new_comp
             applied += 1
             continue
-        new_val = str(upd.get("value") or "").strip()
         old_val = str(target.get("value") or "").strip()
-        # Only overwrite if previous was empty/uncertain or new reading is resolved
-        if new_val and (not old_val or "?" in old_val or "?" not in new_val):
+        # Only overwrite if new value is genuinely informative (not UNK/?)
+        if new_val and new_val.upper() not in {"UNK", "UNKNOWN"} and (
+            not old_val or "?" in old_val or ("?" not in new_val and old_val.upper() == "UNK")
+        ):
             target["value"] = new_val
             if "?" not in new_val and target.get("confidence") == "low":
                 target["confidence"] = "medium"
@@ -3872,7 +3942,7 @@ def construct_schematic_from_photos(
 
     try:
         pass1_text = _vision_call(
-            client, pass1_encoded, "\n".join(pass1_prompt_parts), max_tokens=8192, model=chosen_model,
+            client, pass1_encoded, "\n".join(pass1_prompt_parts), max_tokens=16384, model=chosen_model,
         )
     except Exception as exc:
         return [TextContent(type="text", text="Vision API error during Pass 1 (component inventory): {}".format(exc))]
@@ -3978,12 +4048,23 @@ def construct_schematic_from_photos(
 
     # --- Step 2 (Pass 2): Aligned Both-Sides Copper Trace Tracing ---
     _progress("Step 3/5: Pass 2 — tracing copper connections across aligned top & bottom views...")
+    side_by_side_overview: PILImage.Image | None = None
+    if primary_top_img is not None and primary_bottom_aligned is not None:
+        side_by_side_overview = create_alignment_comparison(
+            primary_top_img, primary_bottom_aligned, flip_note=flip_desc, max_height=1200,
+        )
+
     pass2_imgs_raw: list[tuple[str, PILImage.Image]] = []
-    if gridded_top is not None:
+    if side_by_side_overview is not None:
+        pass2_imgs_raw.append((
+            "Image 1: SIDE-BY-SIDE aligned comparison — TOP (left) and ALIGNED BOTTOM copper-enhanced (right) with matching A1-D4 grids.",
+            side_by_side_overview,
+        ))
+    elif gridded_top is not None:
         pass2_imgs_raw.append(("Image 1: TOP (component side) with A1-D4 alignment grid.", gridded_top))
     if gridded_bottom is not None:
         pass2_imgs_raw.append((
-            "Image {}: ALIGNED BOTTOM (solder side, {}, copper-enhanced) with matching A1-D4 grid.".format(
+            "Image {}: Full-resolution ALIGNED BOTTOM (solder side, {}, copper-enhanced) with A1-D4 grid.".format(
                 len(pass2_imgs_raw) + 1, flip_desc,
             ),
             gridded_bottom,
@@ -4038,7 +4119,7 @@ def construct_schematic_from_photos(
 
     try:
         pass2_text = _vision_call(
-            client, pass2_encoded, pass2_prompt, max_tokens=8192, model=chosen_model,
+            client, pass2_encoded, pass2_prompt, max_tokens=16384, model=chosen_model,
         )
         spice_raw = _extract_spice_block(pass2_text)
         entries_p2, _ = _parse_spice_lines(spice_raw)
@@ -4086,21 +4167,35 @@ def construct_schematic_from_photos(
         _progress("Step 4/5: Pass 3 — high-res aligned quadrant refinement ({} targets)...".format(len(needs_refinement)))
         quads = crop_aligned_quadrants(primary_top_img, primary_bottom_aligned, grid=(2, 2), overlap=0.14)
 
-        # Build component position map to score which quadrants contain unresolved targets
+        # Build rich component descriptor map so Pass 3 maps targets accurately to Pass 1 designators
         comp_pos_map: dict[str, tuple[float, float]] = {}
         comp_cell_map: dict[str, str] = {}
+        comp_desc_map: dict[str, str] = {}
         for c in inventory.get("components") or []:
             if not isinstance(c, dict):
                 continue
             d = _bare_designator(str(c.get("designator", "")))
             pos = c.get("position")
+            pos_str = ""
             if isinstance(pos, (list, tuple)) and len(pos) >= 2:
                 try:
-                    comp_pos_map[d] = (float(pos[0]), float(pos[1]))
+                    fx, fy = float(pos[0]), float(pos[1])
+                    comp_pos_map[d] = (fx, fy)
+                    pos_str = "({:.2f},{:.2f})".format(fx, fy)
                 except (TypeError, ValueError):
                     pass
-            if c.get("grid_cell"):
-                comp_cell_map[d] = str(c["grid_cell"]).strip().upper()
+            cell = str(c.get("grid_cell") or "").strip().upper()
+            if cell:
+                comp_cell_map[d] = cell
+            comp_desc_map[d] = "{} [{} @ {} {}]: {} val={} markings='{}'".format(
+                d,
+                c.get("package", ""),
+                cell or "?",
+                pos_str,
+                c.get("type", "component"),
+                c.get("value", "?") or "?",
+                c.get("markings_observed", ""),
+            )
 
         scored_quads: list[tuple[int, list[str], dict]] = []
         for q in quads:
@@ -4122,14 +4217,18 @@ def construct_schematic_from_photos(
             if score > 0:
                 scored_quads.append((score, q_targets, q))
 
-        # Encode prompt-cached overview pair once for all Pass 3 calls
+        # Encode prompt-cached side-by-side overview once for all Pass 3 calls
         cached_overviews: list[tuple] = []
-        if gridded_top is not None:
-            ot_b64, ot_mime, _, _ = encode_board_photo_for_vision(gridded_top, max_px=1400, max_bytes=1_000_000)
-            cached_overviews.append((ot_b64, ot_mime, True))
-        if gridded_bottom is not None:
-            ob_b64, ob_mime, _, _ = encode_board_photo_for_vision(gridded_bottom, max_px=1400, max_bytes=1_000_000)
-            cached_overviews.append((ob_b64, ob_mime, True))
+        if side_by_side_overview is not None:
+            ov_b64, ov_mime, _, _ = encode_board_photo_for_vision(side_by_side_overview, max_px=1600, max_bytes=1_200_000)
+            cached_overviews.append((ov_b64, ov_mime, True))
+        else:
+            if gridded_top is not None:
+                ot_b64, ot_mime, _, _ = encode_board_photo_for_vision(gridded_top, max_px=1400, max_bytes=1_000_000)
+                cached_overviews.append((ot_b64, ot_mime, True))
+            if gridded_bottom is not None:
+                ob_b64, ob_mime, _, _ = encode_board_photo_for_vision(gridded_bottom, max_px=1400, max_bytes=1_000_000)
+                cached_overviews.append((ob_b64, ob_mime, True))
 
         newly_resolved: set[str] = set()
         values_updated = 0
@@ -4145,16 +4244,22 @@ def construct_schematic_from_photos(
 
             refine_calls += 1
             quad_images: list[tuple] = list(cached_overviews)
-            qt_b64, qt_mime, _, _ = encode_board_photo_for_vision(q["top"], max_px=1800, max_bytes=1_800_000)
+            if q["bottom"] is not None:
+                q_comp = create_quadrant_comparison(q["top"], q["bottom"], label=q["label"])
+                qc_b64, qc_mime, _, _ = encode_board_photo_for_vision(q_comp, max_px=1800, max_bytes=1_400_000)
+                quad_images.append((qc_b64, qc_mime))
+            qt_b64, qt_mime, _, _ = encode_board_photo_for_vision(q["top"], max_px=1600, max_bytes=1_200_000)
             quad_images.append((qt_b64, qt_mime))
             if q["bottom"] is not None:
-                qb_b64, qb_mime, _, _ = encode_board_photo_for_vision(q["bottom"], max_px=1800, max_bytes=1_800_000)
+                qb_b64, qb_mime, _, _ = encode_board_photo_for_vision(q["bottom"], max_px=1600, max_bytes=1_200_000)
                 quad_images.append((qb_b64, qb_mime))
 
             existing_resolved_lines = "\n".join(
                 entry["raw"] for entry in all_entries if _resolved_designators([entry])
             ) or "(none yet)"
-            target_desc = "\n".join("- {}".format(d) for d in active_targets) if active_targets else "- Review occluded traces in cells {}".format(", ".join(q["cells"]))
+            target_desc = "\n".join(
+                "- {}".format(comp_desc_map.get(d, d)) for d in active_targets
+            ) if active_targets else "- Review occluded traces in cells {}".format(", ".join(q["cells"]))
 
             q_prompt = (
                 _PHOTO_QUADRANT_REFINE_PROMPT
@@ -4166,7 +4271,7 @@ def construct_schematic_from_photos(
             )
             try:
                 q_text = _vision_call(
-                    client, quad_images, q_prompt, max_tokens=4096, model=chosen_model,
+                    client, quad_images, q_prompt, max_tokens=8192, model=chosen_model,
                 )
             except Exception as exc:
                 pass_log.append("Pass 3 ({} quadrant): {}".format(q["label"], exc))
@@ -4207,6 +4312,8 @@ def construct_schematic_from_photos(
 
     # --- Step 4: Electrical & PCB Sanity Validation ---
     all_entries, sanity_warnings = _validate_spice_entries(all_entries)
+    all_entries, stub_warnings = _demote_isolated_stub_nets(all_entries)
+    sanity_warnings.extend(stub_warnings)
     resolved_entries = [e for e in all_entries if _resolved_designators([e])]
     unresolved_entries = [e for e in all_entries if not _resolved_designators([e])]
     resolved_ids = _resolved_designators(all_entries)
@@ -4214,7 +4321,7 @@ def construct_schematic_from_photos(
     still_unresolved = sorted(known_ids - resolved_ids)
     coverage = _compute_coverage(known_ids, resolved_ids) if known_ids else 0.0
 
-    # Auto-add actionable DMM verification items for any remaining uncertain values/traces
+    # Auto-add concise, actionable DMM verification items for remaining uncertain values/traces
     seen_checks: set[str] = set()
     deduped_checks: list[dict] = []
     for chk in continuity_checks:
@@ -4223,29 +4330,29 @@ def construct_schematic_from_photos(
             seen_checks.add(key)
             deduped_checks.append(chk)
 
-    for c in inventory.get("components") or []:
-        if not isinstance(c, dict):
-            continue
-        desig = _bare_designator(str(c.get("designator", "")))
-        val = str(c.get("value") or "").strip()
-        if not val or "?" in val:
-            reason = "Confirm value (observed: '{}') — measure or take closer photo".format(
-                c.get("markings_observed") or val or "unreadable",
-            )
-            key = "{}||{}".format(desig, reason).lower()
-            if key not in seen_checks:
-                seen_checks.add(key)
-                deduped_checks.append({"from": desig, "to": "DMM value check", "reason": reason})
+    uncertain_val_desigs = sorted({
+        _bare_designator(str(c.get("designator", "")))
+        for c in (inventory.get("components") or [])
+        if isinstance(c, dict) and (not str(c.get("value") or "").strip() or "?" in str(c.get("value") or ""))
+    })
+    if uncertain_val_desigs:
+        deduped_checks.append({
+            "from": "Component values to measure ({})".format(len(uncertain_val_desigs)),
+            "to": ", ".join(uncertain_val_desigs),
+            "reason": "Markings or color bands were obscured/ambiguous — confirm with DMM or closer macro shot",
+        })
 
-    for entry in unresolved_entries:
-        bare = _bare_designator(entry["designator"])
-        uncertain_nets = [n for n in entry["nodes"] if "?" in n]
-        if uncertain_nets:
-            reason = "Trace connection uncertain ({}) — beep continuity to adjacent pads".format(", ".join(uncertain_nets))
-            key = "{}|continuity|{}".format(bare, ",".join(uncertain_nets)).lower()
-            if key not in seen_checks:
-                seen_checks.add(key)
-                deduped_checks.append({"from": bare, "to": ", ".join(uncertain_nets), "reason": reason})
+    uncertain_trace_desigs = sorted({
+        _bare_designator(entry["designator"])
+        for entry in unresolved_entries
+        if any("?" in n for n in entry["nodes"])
+    })
+    if uncertain_trace_desigs:
+        deduped_checks.append({
+            "from": "Unverified copper traces ({})".format(len(uncertain_trace_desigs)),
+            "to": ", ".join(uncertain_trace_desigs),
+            "reason": "One or more pins remained uncertain (?) — beep continuity to neighboring pads/rails",
+        })
 
     # --- Step 5: Assemble Circuit JSON, SPICE, Visual Schematic & Save ---
     _progress("Step 5/5: Building circuit JSON, SPICE netlist, and schematic diagram...")
@@ -4581,6 +4688,551 @@ async def search_service_manual(brand: str, model: str) -> str:
         "then extract_manual(pdf_path=...) to convert.".format(brand, model)
     )
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Mouser Electronics API Tools & /mouser-order Prompt
+# ---------------------------------------------------------------------------
+
+def _fmt_money(amount: float | None, currency: str = "USD") -> str:
+    if amount is None:
+        return "—"
+    prefix = "$" if currency.upper() == "USD" else "{} ".format(currency.upper())
+    if amount < 1.0:
+        return "{}{:.4f}".format(prefix, amount).rstrip("0").rstrip(".")
+    return "{}{:.2f}".format(prefix, amount)
+
+
+@mcp.tool()
+def mouser_search(
+    query: str,
+    search_type: str = "auto",
+    manufacturer: str = "",
+    in_stock_only: bool = True,
+    quantity: int = 1,
+    max_results: int = 10,
+) -> str:
+    """Search Mouser Electronics API for live stock, pricing, MOQ, lifecycle, and datasheets.
+
+    Supports both part-number lookup (single or pipe-separated list of up to 10 Mouser PNs
+    or Manufacturer Part Numbers like 'KSC1815YTA|RC4558P') and keyword search (e.g.
+    'Nichicon UPW 470uF 35V radial').
+
+    Requires MOUSER_API_KEY (or MOUSER_SEARCH_API_KEY) environment variable.
+
+    Args:
+        query: Part number(s) or free-text component search query.
+        search_type: 'auto' (default, detects part number vs keyword), 'part_number', or 'keyword'.
+        manufacturer: Optional manufacturer preference/filter (e.g. 'Nichicon', 'onsemi', 'Vishay').
+        in_stock_only: Filter keyword searches to in-stock parts (default True).
+        quantity: Desired quantity for computing unit price breaks and MOQ warnings (default 1).
+        max_results: Maximum parts to show in the table (1-50, default 10).
+    """
+    q = (query or "").strip()
+    if not q:
+        return "Error: query cannot be empty."
+
+    mode = (search_type or "auto").strip().lower()
+    if mode not in {"auto", "part_number", "keyword"}:
+        return "Error: search_type must be 'auto', 'part_number', or 'keyword'."
+
+    qty = max(1, int(quantity))
+    limit = max(1, min(50, int(max_results)))
+    mfr = (manufacturer or "").strip()
+
+    try:
+        use_pn = mode == "part_number" or (mode == "auto" and mouser_client.looks_like_part_number(q))
+        if use_pn:
+            tokens = [tok.strip() for tok in re.split(r"[|,]+", q) if tok.strip()]
+            res = mouser_client.search_by_part_number(tokens, exact=False)
+            # If auto-detected part number yielded zero hits, fall back to keyword search
+            if mode == "auto" and not res["parts"] and not res["errors"]:
+                kw = "{} {}".format(mfr, q).strip() if mfr else q
+                res = mouser_client.search_by_keyword(kw, records=limit, in_stock_only=in_stock_only)
+                use_pn = False
+        else:
+            kw = q
+            if mfr and mfr.lower() not in q.lower():
+                kw = "{} {}".format(mfr, q)
+            res = mouser_client.search_by_keyword(kw, records=max(limit, 15), in_stock_only=in_stock_only)
+            if not res["parts"] and in_stock_only and not res["errors"]:
+                res = mouser_client.search_by_keyword(kw, records=max(limit, 15), in_stock_only=False)
+    except (ValueError, PermissionError, RuntimeError) as exc:
+        return str(exc)
+
+    raw_parts = res.get("parts") or []
+    errors = res.get("errors") or []
+
+    if not raw_parts:
+        msg = "No Mouser parts found for `{}`.".format(q)
+        if errors:
+            msg += "\n\nMouser API notes:\n- " + "\n- ".join(errors)
+        return msg
+
+    normalized = [mouser_client.normalize_part(p, qty=qty) for p in raw_parts]
+    if mfr:
+        mfr_low = mfr.lower()
+        mfr_hits = [p for p in normalized if mfr_low in p["manufacturer"].lower()]
+        if mfr_hits:
+            normalized = mfr_hits + [p for p in normalized if p not in mfr_hits]
+
+    # Sort best repair candidates to the top (in-stock, active, MOQ fits qty, lowest price)
+    if not use_pn:
+        q_up = q.upper()
+        mfr_low = mfr.lower()
+        normalized.sort(
+            key=lambda p: (
+                1 if (mfr_low and mfr_low in p["manufacturer"].lower()) else 0,
+                1 if p["stock"] >= qty else (0 if p["stock"] > 0 else -1),
+                1 if p["min_qty"] <= qty else 0,
+                0 if any(t in p["lifecycle"].lower() for t in ("obsolete", "end of life", "discontinued")) else 1,
+                -(p["unit_price"] if p["unit_price"] is not None else 999999.0),
+                p["stock"],
+            ),
+            reverse=True,
+        )
+
+    shown = normalized[:limit]
+    lines = [
+        "# Mouser Search: `{}` ({} shown of {} total)".format(q, len(shown), res.get("total", len(normalized))),
+        "Search mode: `{}` | Target qty: **{}**{}".format(
+            "part_number" if use_pn else "keyword",
+            qty,
+            " | Manufacturer hint: `{}`".format(mfr) if mfr else "",
+        ),
+        "",
+        "| Mouser PN | MPN | Manufacturer | Stock | Min/Mult | Unit @ {} | Lifecycle | Description |".format(qty),
+        "| --- | --- | --- | ---: | :---: | ---: | --- | --- |",
+    ]
+    for p in shown:
+        price_cell = _fmt_money(p["unit_price"], p["currency"])
+        desc_short = p["description"].replace("|", "/")[:68]
+        lines.append("| `{}` | `{}` | {} | {:,} | {}/{} | {} | {} | {} |".format(
+            p["mouser_part_number"] or "N/A",
+            p["manufacturer_part_number"] or "—",
+            p["manufacturer"].replace("|", "/"),
+            p["stock"],
+            p["min_qty"],
+            p["mult_qty"],
+            price_cell,
+            p["lifecycle"],
+            desc_short,
+        ))
+
+    # Price-break savings, warnings, and product/datasheet links
+    notes = []
+    for p in shown:
+        tag = p["mouser_part_number"] or p["manufacturer_part_number"]
+        extras = []
+        if p["price_tip"]:
+            extras.append("Price break: {}".format(p["price_tip"]))
+        if p["warnings"]:
+            extras.append("Warnings: {}".format("; ".join(p["warnings"])))
+        if p["datasheet_url"]:
+            extras.append("[Datasheet]({})".format(p["datasheet_url"]))
+        if p["product_url"]:
+            extras.append("[Mouser]({})".format(p["product_url"]))
+        if extras:
+            notes.append("- `{}`: {}".format(tag, " | ".join(extras)))
+
+    if notes:
+        lines.append("")
+        lines.append("## Details & Links")
+        lines.extend(notes)
+
+    if errors:
+        lines.append("")
+        lines.append("## Mouser API Warnings")
+        for err in errors:
+            lines.append("- {}".format(err))
+
+    return "\n".join(lines)
+
+
+def _match_part_from_batch(
+    batch_parts: list[dict], part_number: str, qty: int, manufacturer: str = "",
+) -> dict | None:
+    """Find the best matching part for ``part_number`` from a batched Mouser Search API response."""
+    pn_up = part_number.strip().upper()
+    if not pn_up or not batch_parts:
+        return None
+    exact_matches = []
+    partial_matches = []
+    for raw in batch_parts:
+        mpn = str(raw.get("MouserPartNumber") or "").strip().upper()
+        mfg = str(raw.get("ManufacturerPartNumber") or "").strip().upper()
+        if pn_up in (mpn, mfg):
+            exact_matches.append(mouser_client.normalize_part(raw, qty=qty))
+        elif (mpn and (pn_up in mpn or mpn.endswith(pn_up))) or (mfg and (pn_up in mfg or mfg in pn_up)):
+            partial_matches.append(mouser_client.normalize_part(raw, qty=qty))
+
+    candidates = exact_matches or partial_matches
+    if not candidates:
+        return None
+    return mouser_client.pick_best_part(candidates, query=part_number, qty=qty, manufacturer=manufacturer)
+
+
+def _default_bom_csv_path(job_name: str) -> Path:
+    base_dir = MANUALS_DIR.parent if MANUALS_DIR.name.lower() == "schematics" and MANUALS_DIR.parent.exists() else MANUALS_DIR
+    base_dir.mkdir(parents=True, exist_ok=True)
+    clean_job = _sanitize_name(job_name.strip()) if job_name.strip() else "Mouser Order"
+    if not clean_job.lower().endswith("mouser bom"):
+        filename = "{} Mouser BOM.csv".format(clean_job)
+    else:
+        filename = "{}.csv".format(clean_job)
+    return base_dir / filename
+
+
+@mcp.tool()
+def mouser_order(
+    items: list[dict] | None = None,
+    bom_csv_path: str = "",
+    action: str = "quote",
+    cart_key: str = "",
+    job_name: str = "",
+    in_stock_only: bool = True,
+    save_csv: bool = False,
+    output_path: str = "",
+) -> str:
+    """Verify a parts list via the Mouser API, build an import-ready BOM CSV, or load a Mouser Cart.
+
+    Designed to power the `/mouser-order` repair parts ordering workflow. Never submits a
+    paid checkout order automatically — strictly generates verified quotes, Mouser BOM Tool
+    CSVs, and pre-checkout Mouser shopping carts for human review.
+
+    Requires MOUSER_API_KEY (or MOUSER_SEARCH_API_KEY) for action='quote', and
+    MOUSER_ORDER_API_KEY (or a Cart-enabled MOUSER_API_KEY) for action='cart'/'get_cart'.
+
+    Args:
+        items: List of parts to verify/order. Each dict supports:
+               - part_number: Mouser PN or Manufacturer Part Number (e.g. 'KSC1815YTA' or '512-KSC1815YTA')
+               - keyword: Optional search query when part_number isn't known (e.g. 'Nichicon UPW 470uF 35V')
+               - quantity: Desired quantity (int, default 1)
+               - customer_part_number (or designator): Optional reference note (e.g. 'SE-A5 Q401')
+               - manufacturer: Optional manufacturer preference (e.g. 'Nichicon', 'onsemi')
+        bom_csv_path: Optional path to an existing Mouser BOM CSV file to re-verify or add to cart.
+        action: 'quote' (default — verify stock/pricing + generate BOM CSV),
+                'cart' (verify parts + insert into Mouser Cart via Cart API),
+                or 'get_cart' (inspect an existing Mouser Cart by cart_key).
+        cart_key: Optional Mouser CartKey GUID (omit on action='cart' to create a new cart).
+        job_name: Optional job/equipment name (e.g. 'Job 205 Pioneer SX-750') for headers & CSV filename.
+        in_stock_only: Prefer in-stock active parts for keyword lookups (default True).
+        save_csv: Write the verified Mouser BOM CSV to disk (default False; always True if output_path set).
+        output_path: Optional explicit filesystem path for saving the BOM CSV.
+    """
+    act = (action or "quote").strip().lower()
+    if act not in {"quote", "cart", "get_cart"}:
+        return "Error: Invalid action '{}'. Expected 'quote', 'cart', or 'get_cart'.".format(action)
+
+    # --- Action: get_cart ---
+    if act == "get_cart":
+        try:
+            cart = mouser_client.get_cart(cart_key)
+        except (ValueError, PermissionError, RuntimeError) as exc:
+            return str(exc)
+        out = [
+            "# Mouser Cart: `{}`".format(cart["cart_key"]),
+            "",
+        ]
+        cart_items = cart.get("items") or []
+        if cart_items:
+            out.append("| Mouser PN | MPN | Customer PN | Qty | Unit Price | Extended |")
+            out.append("| --- | --- | --- | ---: | ---: | ---: |")
+            for ci in cart_items:
+                out.append("| `{}` | `{}` | {} | {} | {} | {} |".format(
+                    ci.get("MouserPartNumber", "—"),
+                    ci.get("MfrPartNumber") or ci.get("ManufacturerPartNumber") or "—",
+                    str(ci.get("CustomerPartNumber") or "").replace("|", "/"),
+                    ci.get("Quantity", "—"),
+                    ci.get("UnitPrice", "—"),
+                    ci.get("ExtendedPrice", "—"),
+                ))
+        else:
+            out.append("Cart is empty.")
+        if cart.get("merchandise_total") is not None:
+            out.append("")
+            out.append("- **Merchandise Total**: {} {}".format(cart["merchandise_total"], cart["currency"]))
+        if cart.get("errors"):
+            out.append("")
+            out.append("## Mouser Cart Messages")
+            for err in cart["errors"]:
+                out.append("- {}".format(err))
+        return "\n".join(out)
+
+    # --- Collect line items from items list and/or bom_csv_path ---
+    requested_items: list[dict] = []
+    if bom_csv_path.strip():
+        try:
+            requested_items.extend(mouser_client.parse_bom_csv(bom_csv_path))
+        except Exception as exc:
+            return "Error reading BOM CSV: {}".format(exc)
+
+    for raw_item in items or []:
+        if not isinstance(raw_item, dict):
+            continue
+        pn = str(
+            raw_item.get("part_number")
+            or raw_item.get("mouser_part_number")
+            or raw_item.get("mpn")
+            or ""
+        ).strip()
+        kw = str(raw_item.get("keyword") or raw_item.get("query") or raw_item.get("description") or "").strip()
+        cpn = str(
+            raw_item.get("customer_part_number")
+            or raw_item.get("designator")
+            or raw_item.get("reference")
+            or raw_item.get("ref")
+            or ""
+        ).strip()
+        mfr = str(raw_item.get("manufacturer") or raw_item.get("mfg") or "").strip()
+        qty = max(1, mouser_client.parse_int(raw_item.get("quantity") or raw_item.get("qty"), default=1))
+        if not pn and not kw:
+            continue
+        requested_items.append({
+            "part_number": pn,
+            "keyword": kw,
+            "quantity": qty,
+            "customer_part_number": cpn,
+            "manufacturer": mfr,
+        })
+
+    if not requested_items:
+        return (
+            "Error: No items provided. Pass `items=[{\"part_number\": \"KSC1815YTA\", \"quantity\": 4, "
+            "\"customer_part_number\": \"Q401\"}]` and/or `bom_csv_path`."
+        )
+
+    # --- Step 1: Batch-verify all part numbers via Mouser Search API ---
+    api_warnings: list[str] = []
+    unique_pns = list(dict.fromkeys(
+        it["part_number"] for it in requested_items if it.get("part_number")
+    ))
+    batch_parts: list[dict] = []
+    if unique_pns:
+        try:
+            pn_res = mouser_client.search_by_part_number(unique_pns, exact=False)
+            batch_parts = pn_res.get("parts") or []
+            api_warnings.extend(pn_res.get("errors") or [])
+        except (ValueError, PermissionError, RuntimeError) as exc:
+            return str(exc)
+
+    # --- Step 2: Resolve every requested line item ---
+    resolved_lines: list[dict] = []
+    for it in requested_items:
+        pn = it.get("part_number", "")
+        kw = it.get("keyword", "")
+        qty = max(1, int(it.get("quantity", 1)))
+        cpn = it.get("customer_part_number", "")
+        mfr = it.get("manufacturer", "")
+
+        matched = _match_part_from_batch(batch_parts, pn, qty=qty, manufacturer=mfr) if pn else None
+        source = "part_number" if matched else ""
+
+        # Keyword search for keyword-only items or unmatched part numbers
+        if matched is None and (kw or pn):
+            search_kw = kw or pn
+            if mfr and mfr.lower() not in search_kw.lower():
+                search_kw = "{} {}".format(mfr, search_kw)
+            try:
+                kw_res = mouser_client.search_by_keyword(search_kw, records=10, in_stock_only=in_stock_only)
+                kw_parts = kw_res.get("parts") or []
+                api_warnings.extend(kw_res.get("errors") or [])
+                if not kw_parts and in_stock_only:
+                    kw_res = mouser_client.search_by_keyword(search_kw, records=10, in_stock_only=False)
+                    kw_parts = kw_res.get("parts") or []
+                    api_warnings.extend(kw_res.get("errors") or [])
+                norm_kw = [mouser_client.normalize_part(p, qty=qty) for p in kw_parts]
+                matched = mouser_client.pick_best_part(norm_kw, query=pn or kw, qty=qty, manufacturer=mfr)
+                source = "keyword" if matched else "unmatched"
+            except (ValueError, PermissionError, RuntimeError) as exc:
+                return str(exc)
+
+        resolved_lines.append({
+            "query": pn or kw,
+            "customer_part_number": cpn,
+            "requested_qty": qty,
+            "part": matched,
+            "source": source or "unmatched",
+        })
+
+    # --- Step 3: Compute totals, warnings, and BOM CSV ---
+    matched_count = sum(1 for ln in resolved_lines if ln["part"] is not None)
+    unmatched_lines = [ln for ln in resolved_lines if ln["part"] is None]
+    currency = "USD"
+    subtotal = 0.0
+    priced_lines = 0
+    line_alerts: list[str] = []
+    price_break_tips: list[str] = []
+
+    for ln in resolved_lines:
+        part = ln["part"]
+        ref_label = ln["customer_part_number"] or ln["query"]
+        if part is None:
+            line_alerts.append("**{}** (`{}`): No matching Mouser part found — search manually or refine specs.".format(
+                ref_label, ln["query"],
+            ))
+            continue
+        currency = part["currency"] or currency
+        if part["extended_price"] is not None:
+            subtotal += part["extended_price"]
+            priced_lines += 1
+        if part["warnings"]:
+            line_alerts.append("**{}** (`{}`): {}".format(
+                ref_label, part["mouser_part_number"], "; ".join(part["warnings"]),
+            ))
+        if part["price_tip"]:
+            price_break_tips.append("**{}** (`{}`): {}".format(
+                ref_label, part["mouser_part_number"], part["price_tip"],
+            ))
+
+    bom_csv = mouser_client.build_mouser_bom_csv(resolved_lines)
+
+    saved_csv_path = ""
+    if save_csv or output_path.strip():
+        try:
+            dest = Path(output_path).expanduser().resolve() if output_path.strip() else _default_bom_csv_path(job_name)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(bom_csv, encoding="utf-8")
+            saved_csv_path = str(dest)
+        except OSError as exc:
+            api_warnings.append("Could not save BOM CSV: {}".format(exc))
+
+    # --- Step 4 (optional): Push verified items into Mouser Cart via Cart API ---
+    cart_section: list[str] = []
+    if act == "cart":
+        orderable = [
+            {
+                "MouserPartNumber": ln["part"]["mouser_part_number"],
+                "Quantity": ln["part"]["order_qty"],
+                "CustomerPartNumber": ln["customer_part_number"],
+            }
+            for ln in resolved_lines
+            if ln["part"] and ln["part"].get("mouser_part_number") and ln["part"]["mouser_part_number"].upper() != "N/A"
+        ]
+        if not orderable:
+            cart_section.append("## Mouser Cart")
+            cart_section.append("Skipped Cart API call: no resolved Mouser part numbers to insert.")
+        else:
+            try:
+                cart_res = mouser_client.insert_cart_items(orderable, cart_key=cart_key)
+                cart_section.append("## Mouser Cart Updated")
+                cart_section.append("- **CartKey**: `{}` (pass this as `cart_key` to append more items or check with `action='get_cart'`)".format(
+                    cart_res["cart_key"] or "(not returned)",
+                ))
+                cart_section.append("- **Items submitted**: {}".format(len(orderable)))
+                if cart_res.get("merchandise_total") is not None:
+                    cart_section.append("- **Mouser Cart Merchandise Total**: {} {}".format(
+                        cart_res["merchandise_total"], cart_res["currency"],
+                    ))
+                cart_section.append("- **Checkout**: Review and place your order in My Mouser — this tool never auto-submits payment.")
+                if cart_res.get("errors"):
+                    cart_section.append("- **Cart API messages**: " + "; ".join(cart_res["errors"]))
+            except (ValueError, PermissionError, RuntimeError) as exc:
+                cart_section.append("## Mouser Cart (API Call Not Completed)")
+                cart_section.append("> {}".format(exc))
+                cart_section.append(
+                    "Your quote and Mouser BOM CSV below are ready — you can upload the CSV directly at "
+                    "https://www.mouser.com/bomtool/ or add a Mouser Order/Cart API key (`MOUSER_ORDER_API_KEY`)."
+                )
+
+    # --- Build Markdown Report ---
+    title = "# Mouser Order: {}".format(job_name.strip()) if job_name.strip() else "# Mouser Order Quote"
+    report: list[str] = [
+        title,
+        "",
+        "Verified via live Mouser API: **{}/{}** line item(s) matched | Estimated merchandise subtotal: **{}** ({} priced item(s))".format(
+            matched_count, len(resolved_lines), _fmt_money(subtotal, currency), priced_lines,
+        ),
+        "",
+        "| Ref / Customer PN | Mouser PN | MPN | Mfr | Qty | Stock | Unit | Extended | Status |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for ln in resolved_lines:
+        part = ln["part"]
+        ref = (ln["customer_part_number"] or ln["query"]).replace("|", "/")
+        if part is None:
+            report.append("| {} | — | — | — | {} | — | — | — | **NOT FOUND** (`{}`) |".format(
+                ref, ln["requested_qty"], ln["query"].replace("|", "/"),
+            ))
+            continue
+        qty_str = (
+            "{} (req {})".format(part["order_qty"], ln["requested_qty"])
+            if part["order_qty"] != ln["requested_qty"]
+            else str(part["order_qty"])
+        )
+        status = "OK" if not part["warnings"] else "; ".join(part["warnings"])
+        report.append("| {} | `{}` | `{}` | {} | {} | {:,} | {} | {} | {} |".format(
+            ref,
+            part["mouser_part_number"],
+            part["manufacturer_part_number"],
+            part["manufacturer"].replace("|", "/"),
+            qty_str,
+            part["stock"],
+            _fmt_money(part["unit_price"], part["currency"]),
+            _fmt_money(part["extended_price"], part["currency"]),
+            status.replace("|", "/"),
+        ))
+
+    if cart_section:
+        report.append("")
+        report.extend(cart_section)
+
+    if line_alerts:
+        report.append("")
+        report.append("## Stock, Lifecycle & MOQ Alerts")
+        for alert in line_alerts:
+            report.append("- {}".format(alert))
+
+    if price_break_tips:
+        report.append("")
+        report.append("## Price-Break Savings Tips")
+        for tip in price_break_tips:
+            report.append("- {}".format(tip))
+
+    if api_warnings:
+        report.append("")
+        report.append("## API Notes")
+        for w in api_warnings:
+            report.append("- {}".format(w))
+
+    if matched_count > 0:
+        report.append("")
+        report.append("## Mouser BOM Tool CSV")
+        if saved_csv_path:
+            report.append("Saved to: `{}`".format(saved_csv_path))
+            report.append("")
+        report.append("```csv")
+        report.append(bom_csv.rstrip("\n"))
+        report.append("```")
+
+    return "\n".join(report)
+
+
+@mcp.prompt(
+    name="mouser-order",
+    title="Mouser Order",
+    description="Build a live-verified Mouser parts order (pricing, stock, BOM CSV, and optional Mouser Cart) using the Mouser API.",
+)
+def mouser_order_prompt(request: str = "") -> str:
+    """Slash-command prompt (/mouser-order) for audio repair parts sourcing & ordering via Mouser API."""
+    user_req = request.strip() or "(use the parts discussed in this conversation or ask me for the job/parts list)"
+    return (
+        "Run the Benchmark Audio Repair `/mouser-order` workflow using the `mouser_search` and `mouser_order` tools.\n\n"
+        "Request: {req}\n\n"
+        "Workflow:\n"
+        "1. If a service manual or board assembly is referenced, pull exact original values/ratings via "
+        "`get_parts_list`, `search_manual`, or `locate_component` first.\n"
+        "2. For any obsolete vintage components (e.g. 2SA/2SC transistors, legacy electrolytics, fusible resistors), "
+        "propose proven modern active replacements (e.g. onsemi KSA/KSC, Nichicon UPW/UKL/UHE or Panasonic FC/FM, "
+        "WIMA/Kemet film, Vishay NFR25 fusible) and call `mouser_search` to confirm live stock, active lifecycle, "
+        "package/lead style, and repair-friendly MOQ (avoid full-reel MOQ 2500 parts).\n"
+        "3. Call `mouser_order(items=..., action='quote', job_name=..., save_csv=...)` to verify every line item's "
+        "live stock, Min/Mult order quantity, unit & extended pricing, price-break savings tips, and generate the "
+        "Mouser BOM Tool CSV (`Mouser Part Number,Manufacturer Part Number,Manufacturer,Customer Part Number,Description,Quantity`).\n"
+        "4. Only call `mouser_order(..., action='cart')` if the user asks to push the verified items into a Mouser Cart "
+        "(and never submit payment automatically).\n"
+        "5. Highlight any out-of-stock, NRND/obsolete, high-MOQ, or price-break-cheaper-at-higher-qty items clearly."
+    ).format(req=user_req)
 
 
 # ---------------------------------------------------------------------------

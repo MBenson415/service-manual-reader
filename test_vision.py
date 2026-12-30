@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 import pymupdf
 from PIL import Image, ImageDraw, ImageStat
 
+import mouser_client
 import ocr_engine
 from schematic_imaging import (
     add_coordinate_grid,
@@ -902,10 +903,10 @@ class BoardPhotoSchematicReconstructionTests(ManualFixture):
 
         # Pass 1, Pass 2, and 1 targeted Pass 3 quadrant call (bottom-right D4 only!)
         self.assertEqual(call.call_count, 3)
-        # Pass 3 attached ephemeral caching to overview images
+        # Pass 3 attached ephemeral caching to the side-by-side overview + 3 quadrant views
         p3_images = call.call_args_list[2].args[1]
         self.assertTrue(len(p3_images[0]) == 3 and p3_images[0][2] is True)
-        self.assertTrue(len(p3_images[1]) == 3 and p3_images[1][2] is True)
+        self.assertEqual(len(p3_images), 4)
 
         # Verify persisted artifacts under _reconstructed/buffer-board/
         out_dir = self.root / "_reconstructed" / "buffer-board"
@@ -1015,6 +1016,279 @@ class BoardPhotoSchematicReconstructionTests(ManualFixture):
         self.assertIn("Photo not found", server.construct_schematic_from_photos("B1", top_photos=["/nope/img.jpg"])[0].text)
         with patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
             self.assertIn("ANTHROPIC_API_KEY not set", server.construct_schematic_from_photos("B1", top_photos=["/x.jpg"])[0].text)
+
+    def test_numbered_filenames_pin_ranges_spice_spacing_and_bulk_update_rejection(self):
+        # Numbered top1/bottom1 filenames classify cleanly
+        folder = self.root / "numbered"
+        folder.mkdir()
+        for name in ("top1_overhead.jpg", "top2_angled.jpg", "bottom1_dec17.jpg", "bottom2_latest.jpg"):
+            self._make_photo(folder, name)
+        top, bot, extra, _, errs = server._resolve_board_photos(None, None, None, str(folder))
+        self.assertEqual(errs, [])
+        self.assertEqual([p.name for p in top], ["top1_overhead.jpg", "top2_angled.jpg"])
+        self.assertEqual([p.name for p in bot], ["bottom1_dec17.jpg", "bottom2_latest.jpg"])
+        self.assertEqual(extra, [])
+
+        # Pin range "1-16" expands into 16 pins; prose "edge pins" ignored
+        pins16 = server._default_pins_for_type("ic", ["1-16"])
+        self.assertEqual([p["id"] for p in pins16], [str(i) for i in range(1, 17)])
+        pins_mod = server._default_pins_for_type("module", ["edge pins"])
+        self.assertEqual(len(pins_mod), 2)
+
+        # Space before trailing '?' normalizes cleanly so SW1 doesn't invent a 3rd pin
+        entries, _ = server._parse_spice_lines("SW1 n1? n2? SPST ?")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["nodes"], ["n1?", "n2?"])
+        self.assertEqual(entries[0]["value"], "SPST?")
+
+        # Range summary designators like "R1-R16" are rejected by _apply_component_updates
+        inv = {"components": [{"designator": "R1", "value": "?"}]}
+        server._apply_component_updates(inv, [
+            {"designator": "R1-R16", "value": "UNK", "markings_observed": "bands unclear"},
+            {"designator": "R1", "value": "220k"},
+        ])
+        self.assertEqual([c["designator"] for c in inv["components"]], ["R1"])
+        self.assertEqual(inv["components"][0]["value"], "220k")
+
+        # Isolated single-pin stub nets (e.g. R5 n_r5a n_r5b 33k) are demoted to uncertain,
+        # while truly joined nets (R1/R2 sharing n1) and rail-connected pins remain resolved.
+        parsed, _ = server._parse_spice_lines(
+            "R1 VCC n1 4.7k\nR2 n1 GND 10k\nR5 n_r5a n_r5b 33k\n"
+        )
+        demoted, warns = server._demote_isolated_stub_nets(parsed)
+        resolved = server._resolved_designators(demoted)
+        self.assertEqual(resolved, {"R1", "R2"})
+        self.assertTrue(any("R5" in w for w in warns))
+
+
+class MouserApiTests(unittest.TestCase):
+    def _sample_part(
+        self,
+        mouser_pn="512-KSC1815YTA",
+        mpn="KSC1815YTA",
+        mfr="onsemi",
+        desc="Bipolar Transistors - BJT NPN 50V 150mA TO-92",
+        stock="15420",
+        min_q="1",
+        mult_q="1",
+        lifecycle="Active",
+        price_breaks=None,
+    ):
+        return {
+            "MouserPartNumber": mouser_pn,
+            "ManufacturerPartNumber": mpn,
+            "Manufacturer": mfr,
+            "Description": desc,
+            "AvailabilityInStock": stock,
+            "Availability": "{} In Stock".format(stock) if int(stock) > 0 else "None",
+            "Min": min_q,
+            "Mult": mult_q,
+            "LifecycleStatus": lifecycle,
+            "ROHSStatus": "RoHS Compliant",
+            "ProductDetailUrl": "https://www.mouser.com/ProductDetail/{}".format(mouser_pn),
+            "DataSheetUrl": "https://www.mouser.com/datasheet/{}.pdf".format(mpn),
+            "PriceBreaks": price_breaks if price_breaks is not None else [
+                {"Quantity": 1, "Price": "$0.25", "Currency": "USD"},
+                {"Quantity": 10, "Price": "$0.14", "Currency": "USD"},
+            ],
+        }
+
+    def test_helpers_pricing_moq_ranking_sanitization_and_csv_roundtrip(self):
+        self.assertTrue(mouser_client.looks_like_part_number("KSC1815YTA"))
+        self.assertTrue(mouser_client.looks_like_part_number("512-KSC1815YTA|595-RC4558P"))
+        self.assertFalse(mouser_client.looks_like_part_number("Nichicon UPW 470uF 35V"))
+        self.assertFalse(mouser_client.looks_like_part_number("resistor"))
+
+        self.assertAlmostEqual(mouser_client.parse_price("$1,234.50"), 1234.50)
+        self.assertEqual(mouser_client.parse_int("15,420 In Stock"), 15420)
+
+        # Price-break tip fires when 10 @ $0.14 = $1.40 beats 6 @ $0.25 = $1.50
+        unit, curr, tip = mouser_client.unit_price_for_qty(
+            [{"Quantity": 1, "Price": "$0.25", "Currency": "USD"},
+             {"Quantity": 10, "Price": "$0.14", "Currency": "USD"}],
+            qty=6,
+        )
+        self.assertAlmostEqual(unit, 0.25)
+        self.assertEqual(curr, "USD")
+        self.assertIn("qty 10", tip)
+
+        # MOQ / Mult adjustment
+        oq, notes = mouser_client.adjust_qty_for_moq(qty=4, min_qty=5, mult_qty=5)
+        self.assertEqual(oq, 5)
+        self.assertTrue(any("MOQ" in n for n in notes))
+
+        # pick_best_part prefers Cut Tape (Min=1) over Full Reel (Min=2000)
+        cut_tape = mouser_client.normalize_part(self._sample_part(mouser_pn="512-KSC1815YTA", min_q="1", stock="5000"), qty=4)
+        full_reel = mouser_client.normalize_part(self._sample_part(mouser_pn="512-KSC1815YTA-TR", min_q="2000", stock="50000"), qty=4)
+        best = mouser_client.pick_best_part([full_reel, cut_tape], query="KSC1815YTA", qty=4)
+        self.assertEqual(best["mouser_part_number"], "512-KSC1815YTA")
+
+        # API key redaction in error strings
+        self.assertNotIn("secret-123", mouser_client.sanitize_mouser_error(
+            "POST https://api.mouser.com/api/v1/cart?apiKey=secret-123&cartKey=abc failed"
+        ))
+        self.assertIn("apiKey=REDACTED", mouser_client.sanitize_mouser_error(
+            "url?apiKey=secret-123&x=1"
+        ))
+
+        # BOM CSV round-trip
+        csv_text = mouser_client.build_mouser_bom_csv([
+            {"customer_part_number": "SE-A5 Q401", "requested_qty": 4, "part": cut_tape},
+        ])
+        with tempfile.TemporaryDirectory() as directory:
+            csv_file = Path(directory) / "bom.csv"
+            csv_file.write_text(csv_text, encoding="utf-8")
+            parsed = mouser_client.parse_bom_csv(csv_file)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["part_number"], "512-KSC1815YTA")
+        self.assertEqual(parsed[0]["customer_part_number"], "SE-A5 Q401")
+        self.assertEqual(parsed[0]["quantity"], 4)
+
+    def test_mouser_search_and_missing_key_guidance(self):
+        with patch.dict("os.environ", {"MOUSER_API_KEY": "", "MOUSER_SEARCH_API_KEY": ""}):
+            msg = server.mouser_search("KSC1815YTA")
+        self.assertIn("claude_desktop_config.json", msg)
+        self.assertIn("MOUSER_API_KEY", msg)
+
+        mock_resp = SimpleNamespace(
+            status_code=200,
+            json=lambda: {"Errors": [], "SearchResults": {"NumberOfResults": 1, "Parts": [self._sample_part()]}},
+            text="",
+        )
+        with patch.dict("os.environ", {"MOUSER_API_KEY": "test-mouser-key"}), \
+                patch.object(mouser_client.httpx, "Client") as client_cls:
+            client_cls.return_value.__enter__.return_value.post.return_value = mock_resp
+            out = server.mouser_search("KSC1815YTA", quantity=6)
+        self.assertIn("512-KSC1815YTA", out)
+        self.assertIn("15,420", out)
+        self.assertIn("Price break:", out)
+        # Verify SearchByPartRequest payload used part-number endpoint
+        call_args = client_cls.return_value.__enter__.return_value.post.call_args
+        self.assertIn("/search/partnumber", call_args.args[0])
+        self.assertEqual(call_args.kwargs["json"]["SearchByPartRequest"]["mouserPartNumber"], "KSC1815YTA")
+
+    def test_mouser_order_quote_save_csv_and_cart_flows(self):
+        p_q401 = self._sample_part(mouser_pn="512-KSC1815YTA", mpn="KSC1815YTA", stock="4000")
+        p_cap = self._sample_part(
+            mouser_pn="647-UPW1V471MPD", mpn="UPW1V471MPD", mfr="Nichicon",
+            desc="Aluminum Electrolytic Capacitors 470uF 35V 105C", stock="2500",
+            price_breaks=[{"Quantity": 1, "Price": "$0.82", "Currency": "USD"}],
+        )
+        p_oos = self._sample_part(
+            mouser_pn="595-AN6552", mpn="AN6552", mfr="Panasonic",
+            desc="Obsolete Op Amp", stock="0", lifecycle="Obsolete", price_breaks=[],
+        )
+
+        def fake_post(url, params=None, json=None, headers=None):
+            if "/search/partnumber" in url:
+                return SimpleNamespace(
+                    status_code=200,
+                    json=lambda: {"Errors": [], "SearchResults": {"NumberOfResults": 2, "Parts": [p_q401, p_oos]}},
+                    text="",
+                )
+            if "/search/keyword" in url:
+                return SimpleNamespace(
+                    status_code=200,
+                    json=lambda: {"Errors": [], "SearchResults": {"NumberOfResults": 1, "Parts": [p_cap]}},
+                    text="",
+                )
+            if "/cart/items/insert" in url:
+                self.assertEqual(params["apiKey"], "order-key")
+                self.assertEqual(len(json["CartItems"]), 3)
+                return SimpleNamespace(
+                    status_code=200,
+                    json=lambda: {
+                        "CartKey": "11111111-2222-3333-4444-555555555555",
+                        "CartItems": json["CartItems"],
+                        "MerchandiseTotal": 2.64,
+                        "CurrencyCode": "USD",
+                        "Errors": [],
+                    },
+                    text="",
+                )
+            raise AssertionError("Unexpected POST URL: {}".format(url))
+
+        def fake_get(url, params=None, headers=None):
+            self.assertIn("/cart", url)
+            self.assertEqual(params["cartKey"], "11111111-2222-3333-4444-555555555555")
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {
+                    "CartKey": params["cartKey"],
+                    "CartItems": [{"MouserPartNumber": "512-KSC1815YTA", "MfrPartNumber": "KSC1815YTA",
+                                   "CustomerPartNumber": "SE-A5 Q401", "Quantity": 4, "UnitPrice": "$0.25", "ExtendedPrice": "$1.00"}],
+                    "MerchandiseTotal": 1.00,
+                    "CurrencyCode": "USD",
+                    "Errors": [],
+                },
+                text="",
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            csv_out = Path(directory) / "job205_bom.csv"
+            env = {"MOUSER_SEARCH_API_KEY": "search-key", "MOUSER_ORDER_API_KEY": "order-key"}
+            with patch.dict("os.environ", env), patch.object(mouser_client.httpx, "Client") as client_cls:
+                inst = client_cls.return_value.__enter__.return_value
+                inst.post.side_effect = fake_post
+                inst.get.side_effect = fake_get
+
+                report = server.mouser_order(
+                    items=[
+                        {"part_number": "KSC1815YTA", "quantity": 4, "customer_part_number": "SE-A5 Q401"},
+                        {"keyword": "Nichicon UPW 470uF 35V", "quantity": 2, "designator": "C401 C402", "manufacturer": "Nichicon"},
+                        {"part_number": "AN6552", "quantity": 1, "designator": "IC301"},
+                    ],
+                    action="cart",
+                    job_name="Job 205 SE-A5",
+                    output_path=str(csv_out),
+                )
+                cart_view = server.mouser_order(action="get_cart", cart_key="11111111-2222-3333-4444-555555555555")
+
+            self.assertIn("512-KSC1815YTA", report)
+            self.assertIn("647-UPW1V471MPD", report)
+            self.assertIn("$2.64", report)
+            self.assertIn("Lifecycle: Obsolete", report)
+            self.assertIn("11111111-2222-3333-4444-555555555555", report)
+            self.assertTrue(csv_out.exists())
+            csv_content = csv_out.read_text(encoding="utf-8")
+            self.assertIn("Mouser Part Number,Manufacturer Part Number,Manufacturer,Customer Part Number,Description,Quantity", csv_content)
+            self.assertIn("512-KSC1815YTA,KSC1815YTA,onsemi,SE-A5 Q401", csv_content)
+
+            self.assertIn("# Mouser Cart:", cart_view)
+            self.assertIn("512-KSC1815YTA", cart_view)
+
+            # Re-quoting directly from the saved BOM CSV also works
+            with patch.dict("os.environ", env), patch.object(mouser_client.httpx, "Client") as client_cls:
+                client_cls.return_value.__enter__.return_value.post.side_effect = fake_post
+                re_quote = server.mouser_order(bom_csv_path=str(csv_out), action="quote")
+            self.assertIn("512-KSC1815YTA", re_quote)
+
+    def test_cart_auth_failure_still_returns_verified_quote_and_csv(self):
+        part = self._sample_part()
+
+        def fake_post(url, params=None, json=None, headers=None):
+            if "/search/partnumber" in url:
+                return SimpleNamespace(status_code=200, json=lambda: {"Errors": [], "SearchResults": {"Parts": [part]}}, text="")
+            return SimpleNamespace(status_code=401, json=lambda: {}, text="Unauthorized")
+
+        with patch.dict("os.environ", {"MOUSER_API_KEY": "search-only-key", "MOUSER_ORDER_API_KEY": "", "MOUSER_CART_API_KEY": ""}), \
+                patch.object(mouser_client.httpx, "Client") as client_cls:
+            client_cls.return_value.__enter__.return_value.post.side_effect = fake_post
+            out = server.mouser_order(items=[{"part_number": "KSC1815YTA", "quantity": 2}], action="cart")
+        self.assertIn("Mouser Cart (API Call Not Completed)", out)
+        self.assertIn("MOUSER_ORDER_API_KEY", out)
+        self.assertIn("512-KSC1815YTA", out)
+        self.assertIn("## Mouser BOM Tool CSV", out)
+
+    def test_mcp_tools_and_mouser_order_prompt_registered(self):
+        tool_names = {t.name for t in server.mcp._tool_manager.list_tools()}
+        self.assertIn("mouser_search", tool_names)
+        self.assertIn("mouser_order", tool_names)
+        prompt_names = {p.name for p in server.mcp._prompt_manager.list_prompts()}
+        self.assertIn("mouser-order", prompt_names)
+        prompt_text = server.mouser_order_prompt("Job 205 Pioneer SX-750 caps")
+        self.assertIn("mouser_search", prompt_text)
+        self.assertIn("mouser_order", prompt_text)
 
 
 if __name__ == "__main__":

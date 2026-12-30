@@ -45,17 +45,18 @@ with open('$CLAUDE_CONFIG') as f:
     config = json.load(f)
 if 'mcpServers' not in config:
     config['mcpServers'] = {}
-env_block = {}
+existing_env = dict(config['mcpServers'].get('service-manual-reader', {}).get('env') or {})
 import os
-api_key = os.environ.get('ANTHROPIC_API_KEY', '')
-if api_key:
-    env_block['ANTHROPIC_API_KEY'] = api_key
+for key_name in ('ANTHROPIC_API_KEY', 'MOUSER_API_KEY', 'MOUSER_SEARCH_API_KEY', 'MOUSER_ORDER_API_KEY'):
+    val = os.environ.get(key_name, '').strip()
+    if val:
+        existing_env[key_name] = val
 server_config = {
     'command': '$VENV_DIR/bin/python',
     'args': ['$SCRIPT_DIR/mcp-server/main.py']
 }
-if env_block:
-    server_config['env'] = env_block
+if existing_env:
+    server_config['env'] = existing_env
 config['mcpServers']['service-manual-reader'] = server_config
 with open('$CLAUDE_CONFIG', 'w') as f:
     json.dump(config, f, indent=2)

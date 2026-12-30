@@ -11,7 +11,7 @@ A local MCP (Model Context Protocol) server that extracts electronics service ma
   ```
   ~/.local/bin/uv --directory /path/to/service-manual-reader/mcp-server run main.py
   ```
-- **Environment:** Requires `ANTHROPIC_API_KEY` for vision-based tools (`analyze_schematic`, `cross_check_schematic`, `generate_netlist`, `construct_schematic_from_photos`)
+- **Environment:** Requires `ANTHROPIC_API_KEY` for vision-based tools (`analyze_schematic`, `cross_check_schematic`, `generate_netlist`, `construct_schematic_from_photos`), and `MOUSER_API_KEY` (or separate `MOUSER_SEARCH_API_KEY` + `MOUSER_ORDER_API_KEY`) for Mouser ordering tools (`mouser_search`, `mouser_order`)
 
 ### Swift Integration
 
@@ -63,6 +63,14 @@ process.launch()
 | `cross_check_schematic` | `manual_name: String, board_id: String, parts_list_page: Int = 0, refresh: Bool = false` | Label coverage report, overlapping crops, bounded stronger-model retries, and persisted source-validated readings |
 | `generate_netlist` | `manual_name: String, board_id: String, save_json: Bool = true` | SPICE netlist + updates `_circuits/<board_id>.json` with traced connectivity |
 | `construct_schematic_from_photos` | `board_name: String, top_photos: [String]? = null, bottom_photos: [String]? = null, additional_photos: [String]? = null, photo_dir: String = "", flip_axis: String = "auto", board_notes: String = "", manual_name: String = "", detail_crops: Bool = true, render_schematic: Bool = true, save_output: Bool = true, model: String = ""` | Reconstructs a schematic from both-sides multi-angle PCB photos alone (JPG/PNG/WebP/TIFF/HEIC). Returns markdown report (BOM, traced copper paths, sanity warnings, DMM continuity checklist, SPICE netlist) + inline rendered schematic PNG, and writes `_circuits/<BOARD_ID>.json`, `.cir`, `.svg`, `.png`, and top/bottom alignment comparison image |
+
+### Mouser Parts Sourcing & Ordering (requires MOUSER_API_KEY)
+
+| Tool / Prompt | Parameters | Returns |
+|------|-----------|---------|
+| `mouser_search` | `query: String, search_type: String = "auto", manufacturer: String = "", in_stock_only: Bool = true, quantity: Int = 1, max_results: Int = 10` | Live Mouser Search API v1 results (part number batch or keyword): Mouser PN, MPN, stock, Min/Mult, unit price @ qty, bulk price-break tips, lifecycle, and datasheet/product links |
+| `mouser_order` | `items: [Object]? = null, bom_csv_path: String = "", action: String = "quote", cart_key: String = "", job_name: String = "", in_stock_only: Bool = true, save_csv: Bool = false, output_path: String = ""` | Verifies parts or an existing BOM CSV against Mouser API, computes subtotal & MOQ/lifecycle/stock alerts, generates/saves a Mouser BOM Tool CSV, and (with `action="cart"` / `"get_cart"`) creates/appends/reads a pre-checkout Mouser Cart. Never submits paid checkout automatically |
+| Prompt `mouser-order` | `request: String = ""` | MCP prompt (`/mouser-order` slash command) guiding Claude through service-manual lookup → `mouser_search` → `mouser_order` |
 
 ## Data Model — `_circuits/<board_id>.json`
 

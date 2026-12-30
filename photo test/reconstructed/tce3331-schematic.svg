@@ -1,0 +1,639 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1432" height="2810" viewBox="0 0 1432 2810">
+<rect width="100%" height="100%" fill="#FFFFFF"/>
+<rect x="12" y="12" width="1408" height="2786" rx="6" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="36" y="24" width="1360" height="56" rx="5" fill="#0F172A"/>
+<text x="52" y="48" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">TCE3331</text>
+<text x="52" y="68" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#FCD34D">DRAFT FROM PCB PHOTOS (4T/3B/0E) | SINGLE-SIDED | 13/41 NETTED | VERIFY WITH DMM</text>
+<rect x="36.0" y="100.0" width="360.0" height="230.0" rx="8" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.2" stroke-dasharray="6,4"/>
+<text x="50.0" y="122.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#991B1B">INPUT CONNECTOR</text>
+<rect x="36.0" y="354.0" width="1264.0" height="482.0" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2" stroke-dasharray="6,4"/>
+<text x="50.0" y="376.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1E40AF">SOUND/CONTROL IC</text>
+<rect x="36.0" y="860.0" width="800.0" height="268.0" rx="8" fill="#FAF5FF" stroke="#9333EA" stroke-width="1.2" stroke-dasharray="6,4"/>
+<text x="50.0" y="882.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B21A8">VOICE MODULES</text>
+<rect x="36.0" y="1152.0" width="1178.0" height="510.0" rx="8" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.2" stroke-dasharray="6,4"/>
+<text x="50.0" y="1174.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#9A3412">AUDIO DRIVER</text>
+<rect x="36.0" y="1686.0" width="1360.0" height="366.0" rx="8" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.2" stroke-dasharray="6,4"/>
+<text x="50.0" y="1708.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#166534">MODE SWITCHES</text>
+<rect x="36.0" y="2076.0" width="1168.0" height="606.0" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2" stroke-dasharray="6,4"/>
+<text x="50.0" y="2098.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#115E59">FILTERING/BIAS</text>
+<rect x="151.0" y="179.0" width="78.0" height="90.0" rx="3" fill="#F8FAFC" stroke="#0F172A" stroke-width="2"/>
+<text x="190.0" y="171.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">J1</text>
+<text x="190.0" y="283.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">3-pin 2.54mm header</text>
+<circle cx="215.0" cy="197.0" r="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8"/>
+<text x="159.0" y="197.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9.5" fill="#475569">1</text>
+<line x1="229.0" y1="197.0" x2="255.0" y2="197.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="255.0" y="189.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="274.0" y="197.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">GND?</text>
+<circle cx="215.0" cy="221.0" r="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8"/>
+<text x="159.0" y="221.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9.5" fill="#475569">2</text>
+<line x1="229.0" y1="221.0" x2="255.0" y2="221.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="255.0" y="213.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="274.0" y="221.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">VIN?</text>
+<circle cx="215.0" cy="245.0" r="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8"/>
+<text x="159.0" y="245.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9.5" fill="#475569">3</text>
+<line x1="229.0" y1="245.0" x2="255.0" y2="245.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="255.0" y="237.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="270.8" y="245.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n2?</text>
+<line x1="172.0" y1="462.0" x2="195.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="195.0" y1="448.0" x2="195.0" y2="476.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="205.0" y1="448.0" x2="205.0" y2="476.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="205.0" y1="462.0" x2="228.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<text x="200.0" y="440.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C1</text>
+<text x="200.0" y="490.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">100n</text>
+<line x1="172.0" y1="462.0" x2="146.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="114.5" y="454.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="130.2" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n7?</text>
+<line x1="228.0" y1="462.0" x2="254.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="254.0" y="454.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="269.8" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n8?</text>
+<line x1="500.0" y1="462.0" x2="523.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="523.0" y1="448.0" x2="523.0" y2="476.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="533.0" y1="448.0" x2="533.0" y2="476.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="533.0" y1="462.0" x2="556.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<text x="528.0" y="440.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C2</text>
+<text x="528.0" y="490.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">10n</text>
+<line x1="500.0" y1="462.0" x2="474.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="442.5" y="454.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="458.2" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n9?</text>
+<line x1="556.0" y1="462.0" x2="582.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="582.0" y="454.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="601.0" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n10?</text>
+<line x1="828.0" y1="462.0" x2="851.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="851.0" y1="448.0" x2="851.0" y2="476.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="861.0" y1="448.0" x2="861.0" y2="476.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="861.0" y1="462.0" x2="884.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<text x="856.0" y="440.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C3</text>
+<text x="856.0" y="490.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">10n</text>
+<line x1="828.0" y1="462.0" x2="802.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="764.0" y="454.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="783.0" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n11?</text>
+<line x1="884.0" y1="462.0" x2="910.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="910.0" y="454.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="929.0" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n12?</text>
+<line x1="1108.0" y1="462.0" x2="1126.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<polygon points="1126.0,451.0 1126.0,473.0 1146.0,462.0" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+<line x1="1146.0" y1="451.0" x2="1146.0" y2="473.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="1146.0" y1="462.0" x2="1164.0" y2="462.0" stroke="#0F172A" stroke-width="2"/>
+<text x="1136.0" y="440.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">D1</text>
+<text x="1136.0" y="490.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">1N4148</text>
+<line x1="1108.0" y1="462.0" x2="1082.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="1044.0" y="454.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="1063.0" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n11?</text>
+<line x1="1164.0" y1="462.0" x2="1190.0" y2="462.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="1190.0" y="454.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="1209.0" y="462.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n15?</text>
+<line x1="172.0" y1="672.0" x2="228.0" y2="672.0" stroke="#0F172A" stroke-width="2.2"/>
+<circle cx="186.0" cy="672.0" r="3.5" fill="#0F172A"/>
+<circle cx="214.0" cy="672.0" r="3.5" fill="#0F172A"/>
+<text x="200.0" y="650.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">JP1</text>
+<text x="200.0" y="700.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">bare wire link</text>
+<line x1="172.0" y1="672.0" x2="146.0" y2="672.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="114.5" y="664.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="130.2" y="672.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n2?</text>
+<line x1="228.0" y1="672.0" x2="254.0" y2="672.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="254.0" y="664.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="273.0" y="672.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n16?</text>
+<rect x="460.0" y="564.0" width="136.0" height="216.0" rx="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+<path d="M 520.0 564.0 A 8 8 0 0 0 536.0 564.0" fill="none" stroke="#0F172A" stroke-width="1.6"/>
+<text x="528.0" y="668.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">IC1</text>
+<text x="528.0" y="684.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">AS-516</text>
+<text x="466.0" y="584.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">1</text>
+<line x1="460.0" y1="584.0" x2="434.0" y2="584.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="402.5" y="576.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="418.2" y="584.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n7?</text>
+<text x="466.0" y="608.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">2</text>
+<line x1="460.0" y1="608.0" x2="434.0" y2="608.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="402.5" y="600.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="418.2" y="608.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n8?</text>
+<text x="466.0" y="632.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">3</text>
+<line x1="460.0" y1="632.0" x2="434.0" y2="632.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="402.5" y="624.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="418.2" y="632.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n9?</text>
+<text x="466.0" y="656.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">4</text>
+<line x1="460.0" y1="656.0" x2="434.0" y2="656.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="396.0" y="648.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="415.0" y="656.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n10?</text>
+<text x="466.0" y="680.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">5</text>
+<line x1="460.0" y1="680.0" x2="434.0" y2="680.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="396.0" y="672.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="415.0" y="680.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n11?</text>
+<text x="466.0" y="704.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">6</text>
+<line x1="460.0" y1="704.0" x2="434.0" y2="704.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="396.0" y="696.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="415.0" y="704.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n12?</text>
+<text x="466.0" y="728.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">7</text>
+<line x1="460.0" y1="728.0" x2="434.0" y2="728.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="396.0" y="720.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="415.0" y="728.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n13?</text>
+<text x="466.0" y="752.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">8</text>
+<line x1="460.0" y1="752.0" x2="434.0" y2="752.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="396.0" y="744.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="415.0" y="752.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n14?</text>
+<text x="590.0" y="584.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">9</text>
+<line x1="596.0" y1="584.0" x2="622.0" y2="584.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="576.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="584.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n15?</text>
+<text x="590.0" y="608.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">10</text>
+<line x1="596.0" y1="608.0" x2="622.0" y2="608.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="600.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="608.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n16?</text>
+<text x="590.0" y="632.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">11</text>
+<line x1="596.0" y1="632.0" x2="622.0" y2="632.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="624.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="632.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n17?</text>
+<text x="590.0" y="656.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">12</text>
+<line x1="596.0" y1="656.0" x2="622.0" y2="656.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="648.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="656.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n18?</text>
+<text x="590.0" y="680.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">13</text>
+<line x1="596.0" y1="680.0" x2="622.0" y2="680.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="672.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="680.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n19?</text>
+<text x="590.0" y="704.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">14</text>
+<line x1="596.0" y1="704.0" x2="622.0" y2="704.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="696.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="704.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n20?</text>
+<text x="590.0" y="728.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">15</text>
+<line x1="596.0" y1="728.0" x2="622.0" y2="728.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="720.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="728.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n21?</text>
+<text x="590.0" y="752.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">16</text>
+<line x1="596.0" y1="752.0" x2="622.0" y2="752.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="622.0" y="744.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="641.0" y="752.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n22?</text>
+<line x1="828.0" y1="672.0" x2="851.0" y2="672.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="851.0" y1="658.0" x2="851.0" y2="686.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="861.0" y1="658.0" x2="861.0" y2="686.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="861.0" y1="672.0" x2="884.0" y2="672.0" stroke="#0F172A" stroke-width="2"/>
+<text x="856.0" y="650.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C5</text>
+<text x="856.0" y="700.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">0.01uF 100V</text>
+<line x1="828.0" y1="672.0" x2="802.0" y2="672.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="757.5" y="664.0" width="44.5" height="16.0" rx="4" fill="#CFFAFE" stroke="#0E7490" stroke-width="1.2"/>
+<text x="779.8" y="672.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0E7490">n_c5a</text>
+<line x1="884.0" y1="672.0" x2="910.0" y2="672.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="910.0" y="664.0" width="44.5" height="16.0" rx="4" fill="#FCE7F3" stroke="#BE185D" stroke-width="1.2"/>
+<text x="932.2" y="672.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#BE185D">n_c5b</text>
+<line x1="1108.0" y1="672.0" x2="1164.0" y2="672.0" stroke="#0F172A" stroke-width="2.2"/>
+<circle cx="1122.0" cy="672.0" r="3.5" fill="#0F172A"/>
+<circle cx="1150.0" cy="672.0" r="3.5" fill="#0F172A"/>
+<text x="1136.0" y="650.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">JP2</text>
+<text x="1136.0" y="700.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">bare wire link</text>
+<line x1="1108.0" y1="672.0" x2="1082.0" y2="672.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="1031.0" y="664.0" width="51.0" height="16.0" rx="4" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.2"/>
+<text x="1056.5" y="672.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#7E22CE">n_jp2a</text>
+<line x1="1164.0" y1="672.0" x2="1190.0" y2="672.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="1190.0" y="664.0" width="51.0" height="16.0" rx="4" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="1215.5" y="672.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0369A1">n_jp2b</text>
+<rect x="180.0" y="931.0" width="136.0" height="144.0" rx="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+<text x="248.0" y="999.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">M1</text>
+<text x="248.0" y="1015.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">voice/COB daug…</text>
+<text x="186.0" y="951.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">1</text>
+<line x1="180.0" y1="951.0" x2="154.0" y2="951.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="109.5" y="943.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="131.8" y="951.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i1?</text>
+<text x="186.0" y="975.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">2</text>
+<line x1="180.0" y1="975.0" x2="154.0" y2="975.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="109.5" y="967.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="131.8" y="975.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i2?</text>
+<text x="186.0" y="999.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">3</text>
+<line x1="180.0" y1="999.0" x2="154.0" y2="999.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="109.5" y="991.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="131.8" y="999.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i3?</text>
+<text x="186.0" y="1023.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">4</text>
+<line x1="180.0" y1="1023.0" x2="154.0" y2="1023.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="109.5" y="1015.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="131.8" y="1023.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i4?</text>
+<text x="186.0" y="1047.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">5</text>
+<line x1="180.0" y1="1047.0" x2="154.0" y2="1047.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="109.5" y="1039.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="131.8" y="1047.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i5?</text>
+<text x="310.0" y="951.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">6</text>
+<line x1="316.0" y1="951.0" x2="342.0" y2="951.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="342.0" y="943.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="370.8" y="951.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m1_6?</text>
+<text x="310.0" y="975.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">7</text>
+<line x1="316.0" y1="975.0" x2="342.0" y2="975.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="342.0" y="967.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="370.8" y="975.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m1_7?</text>
+<text x="310.0" y="999.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">8</text>
+<line x1="316.0" y1="999.0" x2="342.0" y2="999.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="342.0" y="991.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="370.8" y="999.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m1_8?</text>
+<text x="310.0" y="1023.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">9</text>
+<line x1="316.0" y1="1023.0" x2="342.0" y2="1023.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="342.0" y="1015.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="370.8" y="1023.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m1_9?</text>
+<text x="310.0" y="1047.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">10</text>
+<line x1="316.0" y1="1047.0" x2="342.0" y2="1047.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="342.0" y="1039.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="364.2" y="1047.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">BUS1?</text>
+<rect x="556.0" y="931.0" width="136.0" height="144.0" rx="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+<text x="624.0" y="999.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">M2</text>
+<text x="624.0" y="1015.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">voice/COB daug…</text>
+<text x="562.0" y="951.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">1</text>
+<line x1="556.0" y1="951.0" x2="530.0" y2="951.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="479.0" y="943.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="504.5" y="951.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q1c?</text>
+<text x="562.0" y="975.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">2</text>
+<line x1="556.0" y1="975.0" x2="530.0" y2="975.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="485.5" y="967.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="507.8" y="975.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i5?</text>
+<text x="562.0" y="999.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">3</text>
+<line x1="556.0" y1="999.0" x2="530.0" y2="999.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="485.5" y="991.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="507.8" y="999.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i6?</text>
+<text x="562.0" y="1023.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">4</text>
+<line x1="556.0" y1="1023.0" x2="530.0" y2="1023.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="485.5" y="1015.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="507.8" y="1023.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_i7?</text>
+<text x="562.0" y="1047.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">5</text>
+<line x1="556.0" y1="1047.0" x2="530.0" y2="1047.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="472.5" y="1039.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="501.2" y="1047.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m2_5?</text>
+<text x="686.0" y="951.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">6</text>
+<line x1="692.0" y1="951.0" x2="718.0" y2="951.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="718.0" y="943.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="746.8" y="951.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m2_6?</text>
+<text x="686.0" y="975.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">7</text>
+<line x1="692.0" y1="975.0" x2="718.0" y2="975.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="718.0" y="967.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="746.8" y="975.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m2_7?</text>
+<text x="686.0" y="999.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">8</text>
+<line x1="692.0" y1="999.0" x2="718.0" y2="999.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="718.0" y="991.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="746.8" y="999.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_m2_8?</text>
+<text x="686.0" y="1023.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">9</text>
+<line x1="692.0" y1="1023.0" x2="718.0" y2="1023.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="718.0" y="1015.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="743.5" y="1023.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q2c?</text>
+<text x="686.0" y="1047.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">10</text>
+<line x1="692.0" y1="1047.0" x2="718.0" y2="1047.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="718.0" y="1039.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="740.2" y="1047.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">BUS1?</text>
+<line x1="172.0" y1="1270.0" x2="195.0" y2="1270.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="195.0" y1="1256.0" x2="195.0" y2="1284.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 207.0 1256.0 Q 201.0 1270.0 207.0 1284.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="204.0" y1="1270.0" x2="228.0" y2="1270.0" stroke="#0F172A" stroke-width="2"/>
+<text x="183.0" y="1264.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="200.0" y="1248.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C13</text>
+<text x="200.0" y="1298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">2.2u</text>
+<line x1="172.0" y1="1270.0" x2="146.0" y2="1270.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="95.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="120.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0369A1">n_c13p</text>
+<line x1="228.0" y1="1270.0" x2="254.0" y2="1270.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="254.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.2"/>
+<text x="279.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#4338CA">n_c13n</text>
+<circle cx="485.0" cy="1270.0" r="24" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="477.0" y1="1257.0" x2="477.0" y2="1283.0" stroke="#0F172A" stroke-width="2.6"/>
+<line x1="461.0" y1="1270.0" x2="477.0" y2="1270.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="477.0" y1="1264.0" x2="499.0" y2="1252.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="499.0" y1="1252.0" x2="511.0" y2="1252.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="477.0" y1="1276.0" x2="499.0" y2="1288.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="499.0" y1="1288.0" x2="511.0" y2="1288.0" stroke="#0F172A" stroke-width="1.8"/>
+<polygon points="496.0,1286.0 487.0,1285.0 490.0,1279.0" fill="#0F172A"/>
+<text x="451.0" y="1265.0" font-family="Menlo, monospace" font-size="8.5" fill="#64748B">B</text>
+<text x="501.0" y="1247.0" font-family="Menlo, monospace" font-size="8.5" fill="#64748B">C</text>
+<text x="501.0" y="1301.0" font-family="Menlo, monospace" font-size="8.5" fill="#64748B">E</text>
+<text x="485.0" y="1238.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Q1</text>
+<text x="485.0" y="1312.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">NPN_TO92</text>
+<line x1="461.0" y1="1270.0" x2="435.0" y2="1270.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="384.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="409.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q1b?</text>
+<line x1="511.0" y1="1252.0" x2="537.0" y2="1252.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="537.0" y="1244.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="562.5" y="1252.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q1c?</text>
+<line x1="511.0" y1="1288.0" x2="537.0" y2="1288.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="537.0" y="1280.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="562.5" y="1288.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q1e?</text>
+<line x1="742.0" y1="1270.0" x2="765.0" y2="1270.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="765.0" y1="1256.0" x2="765.0" y2="1284.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="775.0" y1="1256.0" x2="775.0" y2="1284.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="775.0" y1="1270.0" x2="798.0" y2="1270.0" stroke="#0F172A" stroke-width="2"/>
+<text x="770.0" y="1248.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C6</text>
+<text x="770.0" y="1298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#B45309">?</text>
+<line x1="742.0" y1="1270.0" x2="716.0" y2="1270.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="665.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="690.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_c6a?</text>
+<line x1="798.0" y1="1270.0" x2="824.0" y2="1270.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="824.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="849.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_c6b?</text>
+<polyline points="1022.0,1270.0 1028.0,1262.0 1036.0,1278.0 1044.0,1262.0 1052.0,1278.0 1060.0,1262.0 1068.0,1278.0 1074.0,1270.0 1078.0,1270.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="1050.0" y="1248.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R16</text>
+<text x="1050.0" y="1298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">4.7k</text>
+<line x1="1022.0" y1="1270.0" x2="996.0" y2="1270.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="945.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.2"/>
+<text x="970.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#7E22CE">n_r16a</text>
+<line x1="1078.0" y1="1270.0" x2="1104.0" y2="1270.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="1104.0" y="1262.0" width="51.0" height="16.0" rx="4" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="1129.5" y="1270.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0369A1">n_r16b</text>
+<polyline points="172.0,1416.0 178.0,1408.0 186.0,1424.0 194.0,1408.0 202.0,1424.0 210.0,1408.0 218.0,1424.0 224.0,1416.0 228.0,1416.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="200.0" y="1394.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R12</text>
+<text x="200.0" y="1444.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">10k</text>
+<line x1="172.0" y1="1416.0" x2="146.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="88.5" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="117.2" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r12a?</text>
+<line x1="228.0" y1="1416.0" x2="254.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="254.0" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="282.8" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r12b?</text>
+<polyline points="457.0,1416.0 463.0,1408.0 471.0,1424.0 479.0,1408.0 487.0,1424.0 495.0,1408.0 503.0,1424.0 509.0,1416.0 513.0,1416.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="485.0" y="1394.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R15</text>
+<text x="485.0" y="1444.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">4.7k</text>
+<line x1="457.0" y1="1416.0" x2="431.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="373.5" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="402.2" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r15a?</text>
+<line x1="513.0" y1="1416.0" x2="539.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="539.0" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="567.8" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r15b?</text>
+<polyline points="742.0,1416.0 748.0,1408.0 756.0,1424.0 764.0,1408.0 772.0,1424.0 780.0,1408.0 788.0,1424.0 794.0,1416.0 798.0,1416.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="770.0" y="1394.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R13</text>
+<text x="770.0" y="1444.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">10k</text>
+<line x1="742.0" y1="1416.0" x2="716.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="658.5" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="687.2" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r13a?</text>
+<line x1="798.0" y1="1416.0" x2="824.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="824.0" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="852.8" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r13b?</text>
+<polyline points="1022.0,1416.0 1028.0,1408.0 1036.0,1424.0 1044.0,1408.0 1052.0,1424.0 1060.0,1408.0 1068.0,1424.0 1074.0,1416.0 1078.0,1416.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="1050.0" y="1394.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R14</text>
+<text x="1050.0" y="1444.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">1k</text>
+<line x1="1022.0" y1="1416.0" x2="996.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="938.5" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="967.2" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r14a?</text>
+<line x1="1078.0" y1="1416.0" x2="1104.0" y2="1416.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="1104.0" y="1408.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="1132.8" y="1416.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r14b?</text>
+<line x1="172.0" y1="1562.0" x2="195.0" y2="1562.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="195.0" y1="1548.0" x2="195.0" y2="1576.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 207.0 1548.0 Q 201.0 1562.0 207.0 1576.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="204.0" y1="1562.0" x2="228.0" y2="1562.0" stroke="#0F172A" stroke-width="2"/>
+<text x="183.0" y="1556.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="200.0" y="1540.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C12</text>
+<text x="200.0" y="1590.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">10u</text>
+<line x1="172.0" y1="1562.0" x2="146.0" y2="1562.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="88.5" y="1554.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="117.2" y="1562.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_c12p?</text>
+<line x1="228.0" y1="1562.0" x2="254.0" y2="1562.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="254.0" y="1554.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="273.0" y="1562.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">GND?</text>
+<circle cx="485.0" cy="1562.0" r="24" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="477.0" y1="1549.0" x2="477.0" y2="1575.0" stroke="#0F172A" stroke-width="2.6"/>
+<line x1="461.0" y1="1562.0" x2="477.0" y2="1562.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="477.0" y1="1556.0" x2="499.0" y2="1544.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="499.0" y1="1544.0" x2="511.0" y2="1544.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="477.0" y1="1568.0" x2="499.0" y2="1580.0" stroke="#0F172A" stroke-width="1.8"/>
+<line x1="499.0" y1="1580.0" x2="511.0" y2="1580.0" stroke="#0F172A" stroke-width="1.8"/>
+<polygon points="496.0,1578.0 487.0,1577.0 490.0,1571.0" fill="#0F172A"/>
+<text x="451.0" y="1557.0" font-family="Menlo, monospace" font-size="8.5" fill="#64748B">B</text>
+<text x="501.0" y="1539.0" font-family="Menlo, monospace" font-size="8.5" fill="#64748B">C</text>
+<text x="501.0" y="1593.0" font-family="Menlo, monospace" font-size="8.5" fill="#64748B">E</text>
+<text x="485.0" y="1530.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Q2</text>
+<text x="485.0" y="1604.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#B45309">?</text>
+<line x1="461.0" y1="1562.0" x2="435.0" y2="1562.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="384.0" y="1554.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="409.5" y="1562.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q2b?</text>
+<line x1="511.0" y1="1544.0" x2="537.0" y2="1544.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="537.0" y="1536.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="562.5" y="1544.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q2c?</text>
+<line x1="511.0" y1="1580.0" x2="537.0" y2="1580.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="537.0" y="1572.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="562.5" y="1580.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_q2e?</text>
+<polyline points="172.0,1794.0 178.0,1786.0 186.0,1802.0 194.0,1786.0 202.0,1802.0 210.0,1786.0 218.0,1802.0 224.0,1794.0 228.0,1794.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="200.0" y="1772.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R6</text>
+<text x="200.0" y="1822.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">43k</text>
+<line x1="172.0" y1="1794.0" x2="146.0" y2="1794.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="101.5" y="1786.0" width="44.5" height="16.0" rx="4" fill="#F1F5F9" stroke="#334155" stroke-width="1.2"/>
+<text x="123.8" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#334155">n_r6a</text>
+<line x1="228.0" y1="1794.0" x2="254.0" y2="1794.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="254.0" y="1786.0" width="44.5" height="16.0" rx="4" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.2"/>
+<text x="276.2" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#4338CA">n_r6b</text>
+<line x1="500.0" y1="1794.0" x2="523.0" y2="1794.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="523.0" y1="1780.0" x2="523.0" y2="1808.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 535.0 1780.0 Q 529.0 1794.0 535.0 1808.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="532.0" y1="1794.0" x2="556.0" y2="1794.0" stroke="#0F172A" stroke-width="2"/>
+<text x="511.0" y="1788.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="528.0" y="1772.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C11</text>
+<text x="528.0" y="1822.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">47u</text>
+<line x1="500.0" y1="1794.0" x2="474.0" y2="1794.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="416.5" y="1786.0" width="57.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="445.2" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_c11p?</text>
+<line x1="556.0" y1="1794.0" x2="582.0" y2="1794.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="582.0" y="1786.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="601.0" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">GND?</text>
+<polyline points="876.0,1794.0 882.0,1786.0 890.0,1802.0 898.0,1786.0 906.0,1802.0 914.0,1786.0 922.0,1802.0 928.0,1794.0 932.0,1794.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="904.0" y="1772.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R7</text>
+<text x="904.0" y="1822.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">1k</text>
+<line x1="876.0" y1="1794.0" x2="850.0" y2="1794.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="805.5" y="1786.0" width="44.5" height="16.0" rx="4" fill="#FCE7F3" stroke="#BE185D" stroke-width="1.2"/>
+<text x="827.8" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#BE185D">n_r7a</text>
+<line x1="932.0" y1="1794.0" x2="958.0" y2="1794.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="958.0" y="1786.0" width="44.5" height="16.0" rx="4" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="980.2" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0369A1">n_r7b</text>
+<polyline points="1204.0,1794.0 1210.0,1786.0 1218.0,1802.0 1226.0,1786.0 1234.0,1802.0 1242.0,1786.0 1250.0,1802.0 1256.0,1794.0 1260.0,1794.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="1232.0" y="1772.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R8</text>
+<text x="1232.0" y="1822.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">270k</text>
+<line x1="1204.0" y1="1794.0" x2="1178.0" y2="1794.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="1133.5" y="1786.0" width="44.5" height="16.0" rx="4" fill="#F1F5F9" stroke="#334155" stroke-width="1.2"/>
+<text x="1155.8" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#334155">n_r8a</text>
+<line x1="1260.0" y1="1794.0" x2="1286.0" y2="1794.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="1286.0" y="1786.0" width="44.5" height="16.0" rx="4" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.2"/>
+<text x="1308.2" y="1794.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#4338CA">n_r8b</text>
+<polyline points="172.0,1946.0 178.0,1938.0 186.0,1954.0 194.0,1938.0 202.0,1954.0 210.0,1938.0 218.0,1954.0 224.0,1946.0 228.0,1946.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="200.0" y="1924.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R9</text>
+<text x="200.0" y="1974.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">47k</text>
+<line x1="172.0" y1="1946.0" x2="146.0" y2="1946.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="101.5" y="1938.0" width="44.5" height="16.0" rx="4" fill="#FCE7F3" stroke="#BE185D" stroke-width="1.2"/>
+<text x="123.8" y="1946.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#BE185D">n_r9a</text>
+<line x1="228.0" y1="1946.0" x2="254.0" y2="1946.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="254.0" y="1938.0" width="44.5" height="16.0" rx="4" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="276.2" y="1946.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0369A1">n_r9b</text>
+<rect x="460.0" y="1898.0" width="136.0" height="96.0" rx="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+<text x="528.0" y="1942.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">S1</text>
+<text x="528.0" y="1958.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">SPDT slide swi…</text>
+<text x="466.0" y="1918.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">1</text>
+<line x1="460.0" y1="1918.0" x2="434.0" y2="1918.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="383.0" y="1910.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="408.5" y="1918.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_s1a?</text>
+<text x="466.0" y="1942.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">2</text>
+<line x1="460.0" y1="1942.0" x2="434.0" y2="1942.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="383.0" y="1934.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="408.5" y="1942.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_s1b?</text>
+<text x="466.0" y="1966.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">3</text>
+<line x1="460.0" y1="1966.0" x2="434.0" y2="1966.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="383.0" y="1958.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="408.5" y="1966.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_s1c?</text>
+<text x="590.0" y="1918.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">4</text>
+<line x1="596.0" y1="1918.0" x2="622.0" y2="1918.0" stroke="#1E293B" stroke-width="1.8"/>
+<circle cx="622.0" cy="1918.0" r="2.6" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+<text x="590.0" y="1942.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">5</text>
+<line x1="596.0" y1="1942.0" x2="622.0" y2="1942.0" stroke="#1E293B" stroke-width="1.8"/>
+<circle cx="622.0" cy="1942.0" r="2.6" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+<rect x="836.0" y="1898.0" width="136.0" height="96.0" rx="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+<text x="904.0" y="1942.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">S2</text>
+<text x="904.0" y="1958.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">SPDT slide swi…</text>
+<text x="842.0" y="1918.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">1</text>
+<line x1="836.0" y1="1918.0" x2="810.0" y2="1918.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="765.5" y="1910.0" width="44.5" height="16.0" rx="4" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.2"/>
+<text x="787.8" y="1918.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#7E22CE">n_s2a</text>
+<text x="842.0" y="1942.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">2</text>
+<line x1="836.0" y1="1942.0" x2="810.0" y2="1942.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="765.5" y="1934.0" width="44.5" height="16.0" rx="4" fill="#F1F5F9" stroke="#334155" stroke-width="1.2"/>
+<text x="787.8" y="1942.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#334155">n_s2b</text>
+<text x="842.0" y="1966.0" text-anchor="start" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">3</text>
+<line x1="836.0" y1="1966.0" x2="810.0" y2="1966.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="765.5" y="1958.0" width="44.5" height="16.0" rx="4" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.2"/>
+<text x="787.8" y="1966.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#4338CA">n_s2c</text>
+<text x="966.0" y="1918.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">4</text>
+<line x1="972.0" y1="1918.0" x2="998.0" y2="1918.0" stroke="#1E293B" stroke-width="1.8"/>
+<circle cx="998.0" cy="1918.0" r="2.6" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+<text x="966.0" y="1942.0" text-anchor="end" dominant-baseline="central" font-family="Menlo, monospace" font-size="9" fill="#64748B">5</text>
+<line x1="972.0" y1="1942.0" x2="998.0" y2="1942.0" stroke="#1E293B" stroke-width="1.8"/>
+<circle cx="998.0" cy="1942.0" r="2.6" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+<line x1="172.0" y1="2184.0" x2="195.0" y2="2184.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="195.0" y1="2170.0" x2="195.0" y2="2198.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="205.0" y1="2170.0" x2="205.0" y2="2198.0" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="205.0" y1="2184.0" x2="228.0" y2="2184.0" stroke="#0F172A" stroke-width="2"/>
+<text x="200.0" y="2162.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C4</text>
+<text x="200.0" y="2212.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">100n</text>
+<line x1="172.0" y1="2184.0" x2="146.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="108.0" y="2176.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="127.0" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n13?</text>
+<line x1="228.0" y1="2184.0" x2="254.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="254.0" y="2176.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="273.0" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n14?</text>
+<line x1="452.0" y1="2184.0" x2="475.0" y2="2184.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="475.0" y1="2170.0" x2="475.0" y2="2198.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 487.0 2170.0 Q 481.0 2184.0 487.0 2198.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="484.0" y1="2184.0" x2="508.0" y2="2184.0" stroke="#0F172A" stroke-width="2"/>
+<text x="463.0" y="2178.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="480.0" y="2162.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C8</text>
+<text x="480.0" y="2212.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">100u</text>
+<line x1="452.0" y1="2184.0" x2="426.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="394.5" y="2176.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="410.2" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n5?</text>
+<line x1="508.0" y1="2184.0" x2="534.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="534.0" y="2176.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="553.0" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">GND?</text>
+<polyline points="732.0,2184.0 738.0,2176.0 746.0,2192.0 754.0,2176.0 762.0,2192.0 770.0,2176.0 778.0,2192.0 784.0,2184.0 788.0,2184.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="760.0" y="2162.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R1</text>
+<text x="760.0" y="2212.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">220k</text>
+<line x1="732.0" y1="2184.0" x2="706.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="674.5" y="2176.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="690.2" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n2?</text>
+<line x1="788.0" y1="2184.0" x2="814.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="814.0" y="2176.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="833.0" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n17?</text>
+<line x1="1012.0" y1="2184.0" x2="1035.0" y2="2184.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="1035.0" y1="2170.0" x2="1035.0" y2="2198.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 1047.0 2170.0 Q 1041.0 2184.0 1047.0 2198.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="1044.0" y1="2184.0" x2="1068.0" y2="2184.0" stroke="#0F172A" stroke-width="2"/>
+<text x="1023.0" y="2178.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="1040.0" y="2162.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C9</text>
+<text x="1040.0" y="2212.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">47u</text>
+<line x1="1012.0" y1="2184.0" x2="986.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="954.5" y="2176.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="970.2" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n6?</text>
+<line x1="1068.0" y1="2184.0" x2="1094.0" y2="2184.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="1094.0" y="2176.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="1113.0" y="2184.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">GND?</text>
+<line x1="172.0" y1="2320.0" x2="195.0" y2="2320.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="195.0" y1="2306.0" x2="195.0" y2="2334.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 207.0 2306.0 Q 201.0 2320.0 207.0 2334.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="204.0" y1="2320.0" x2="228.0" y2="2320.0" stroke="#0F172A" stroke-width="2"/>
+<text x="183.0" y="2314.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="200.0" y="2298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C7</text>
+<text x="200.0" y="2348.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">220u</text>
+<line x1="172.0" y1="2320.0" x2="146.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="114.5" y="2312.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="130.2" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n4?</text>
+<line x1="228.0" y1="2320.0" x2="254.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="254.0" y="2312.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="273.0" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">GND?</text>
+<polyline points="452.0,2320.0 458.0,2312.0 466.0,2328.0 474.0,2312.0 482.0,2328.0 490.0,2312.0 498.0,2328.0 504.0,2320.0 508.0,2320.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="480.0" y="2298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R2</text>
+<text x="480.0" y="2348.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">51k</text>
+<line x1="452.0" y1="2320.0" x2="426.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="394.5" y="2312.0" width="31.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="410.2" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n4?</text>
+<line x1="508.0" y1="2320.0" x2="534.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="534.0" y="2312.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="553.0" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n18?</text>
+<polyline points="732.0,2320.0 738.0,2312.0 746.0,2328.0 754.0,2312.0 762.0,2328.0 770.0,2312.0 778.0,2328.0 784.0,2320.0 788.0,2320.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="760.0" y="2298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R3</text>
+<text x="760.0" y="2348.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">2.2k</text>
+<line x1="732.0" y1="2320.0" x2="706.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="668.0" y="2312.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="687.0" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n10?</text>
+<line x1="788.0" y1="2320.0" x2="814.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="814.0" y="2312.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="833.0" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n19?</text>
+<polyline points="1012.0,2320.0 1018.0,2312.0 1026.0,2328.0 1034.0,2312.0 1042.0,2328.0 1050.0,2312.0 1058.0,2328.0 1064.0,2320.0 1068.0,2320.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="1040.0" y="2298.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R4</text>
+<text x="1040.0" y="2348.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">5.1k</text>
+<line x1="1012.0" y1="2320.0" x2="986.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="948.0" y="2312.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="967.0" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n16?</text>
+<line x1="1068.0" y1="2320.0" x2="1094.0" y2="2320.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="1094.0" y="2312.0" width="38.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="1113.0" y="2320.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n20?</text>
+<polyline points="172.0,2456.0 178.0,2448.0 186.0,2464.0 194.0,2448.0 202.0,2464.0 210.0,2448.0 218.0,2464.0 224.0,2456.0 228.0,2456.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="200.0" y="2434.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R5</text>
+<text x="200.0" y="2484.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">33k</text>
+<line x1="172.0" y1="2456.0" x2="146.0" y2="2456.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="101.5" y="2448.0" width="44.5" height="16.0" rx="4" fill="#FCE7F3" stroke="#BE185D" stroke-width="1.2"/>
+<text x="123.8" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#BE185D">n_r5a</text>
+<line x1="228.0" y1="2456.0" x2="254.0" y2="2456.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="254.0" y="2448.0" width="44.5" height="16.0" rx="4" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="276.2" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#0369A1">n_r5b</text>
+<line x1="452.0" y1="2456.0" x2="475.0" y2="2456.0" stroke="#0F172A" stroke-width="2"/>
+<line x1="475.0" y1="2442.0" x2="475.0" y2="2470.0" stroke="#0F172A" stroke-width="2.4"/>
+<path d="M 487.0 2442.0 Q 481.0 2456.0 487.0 2470.0" fill="none" stroke="#0F172A" stroke-width="2.4"/>
+<line x1="484.0" y1="2456.0" x2="508.0" y2="2456.0" stroke="#0F172A" stroke-width="2"/>
+<text x="463.0" y="2450.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#B91C1C">+</text>
+<text x="480.0" y="2434.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">C10</text>
+<text x="480.0" y="2484.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#B45309">?</text>
+<line x1="452.0" y1="2456.0" x2="426.0" y2="2456.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="375.0" y="2448.0" width="51.0" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="400.5" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">n_r6b?</text>
+<line x1="508.0" y1="2456.0" x2="534.0" y2="2456.0" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3"/>
+<rect x="534.0" y="2448.0" width="44.5" height="16.0" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="556.2" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#B45309">BUS1?</text>
+<polyline points="732.0,2456.0 738.0,2448.0 746.0,2464.0 754.0,2448.0 762.0,2464.0 770.0,2448.0 778.0,2464.0 784.0,2456.0 788.0,2456.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="760.0" y="2434.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R11</text>
+<text x="760.0" y="2484.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">22k</text>
+<line x1="732.0" y1="2456.0" x2="706.0" y2="2456.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="655.0" y="2448.0" width="51.0" height="16.0" rx="4" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/>
+<text x="680.5" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#047857">n_r11a</text>
+<line x1="788.0" y1="2456.0" x2="814.0" y2="2456.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="814.0" y="2448.0" width="51.0" height="16.0" rx="4" fill="#F1F5F9" stroke="#334155" stroke-width="1.2"/>
+<text x="839.5" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#334155">n_r11b</text>
+<polyline points="1012.0,2456.0 1018.0,2448.0 1026.0,2464.0 1034.0,2448.0 1042.0,2464.0 1050.0,2448.0 1058.0,2464.0 1064.0,2456.0 1068.0,2456.0" fill="none" stroke="#0F172A" stroke-width="2"/>
+<text x="1040.0" y="2434.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">R10</text>
+<text x="1040.0" y="2484.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">10k</text>
+<line x1="1012.0" y1="2456.0" x2="986.0" y2="2456.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="935.0" y="2448.0" width="51.0" height="16.0" rx="4" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.2"/>
+<text x="960.5" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#4338CA">n_r10a</text>
+<line x1="1068.0" y1="2456.0" x2="1094.0" y2="2456.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="1094.0" y="2448.0" width="51.0" height="16.0" rx="4" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.2"/>
+<text x="1119.5" y="2456.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#7E22CE">n_r10b</text>
+<line x1="172.0" y1="2592.0" x2="228.0" y2="2592.0" stroke="#0F172A" stroke-width="2.2"/>
+<circle cx="186.0" cy="2592.0" r="3.5" fill="#0F172A"/>
+<circle cx="214.0" cy="2592.0" r="3.5" fill="#0F172A"/>
+<text x="200.0" y="2570.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">W1</text>
+<text x="200.0" y="2620.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">bodge wire (rework)</text>
+<line x1="172.0" y1="2592.0" x2="146.0" y2="2592.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="101.5" y="2584.0" width="44.5" height="16.0" rx="4" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.2"/>
+<text x="123.8" y="2592.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#7E22CE">n_w1a</text>
+<line x1="228.0" y1="2592.0" x2="254.0" y2="2592.0" stroke="#1E293B" stroke-width="1.8"/>
+<rect x="254.0" y="2584.0" width="44.5" height="16.0" rx="4" fill="#F1F5F9" stroke="#334155" stroke-width="1.2"/>
+<text x="276.2" y="2592.0" text-anchor="middle" dominant-baseline="central" font-family="Menlo, Monaco, monospace" font-size="9.5" font-weight="700" fill="#334155">n_w1b</text>
+<rect x="36" y="2716" width="1360" height="52" rx="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text x="50" y="2736" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F172A">LEGEND:</text>
+<line x1="114" y1="2732" x2="142" y2="2732" stroke="#1E293B" stroke-width="2"/>
+<text x="148" y="2736" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#334155">Traced copper connection</text>
+<line x1="298" y1="2732" x2="326" y2="2732" stroke="#D97706" stroke-width="2" stroke-dasharray="4,3"/>
+<text x="332" y="2736" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#B45309">Uncertain (?) — verify with DMM continuity</text>
+<text x="576" y="2736" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#B91C1C" font-weight="700">+Rail</text>
+<text x="612" y="2736" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#1D4ED8" font-weight="700">-Rail</text>
+<text x="50" y="2755" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#475569">Matching colored net badges connect electrically across the sheet.</text>
+</svg>

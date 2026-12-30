@@ -53,6 +53,7 @@ After install, Claude Desktop has these tools:
 - **ic_pinout** — Look up an IC by designator (`IC201`) or part number (`AN6680`): maps one to the other through the parts list and returns schematic crops (pin connections) plus reference voltage/waveform table crops (zero API cost)
 - **analyze_schematic** / **cross_check_schematic** / **generate_netlist** — Vision-powered analysis, label coverage verification, and validated SPICE netlists
 - **construct_schematic_from_photos** — Reverse-engineer a schematic, BOM, validated SPICE netlist, SVG/PNG schematic diagram, and `_circuits/<BOARD_ID>.json` from both-sides multi-angle PCB photos alone (no service manual required)
+- **mouser_search** / **mouser_order** (and `/mouser-order` prompt) — Search Mouser Electronics API for live stock, pricing, MOQ, lifecycle, and datasheets; verify a parts list or BOM CSV, export a Mouser BOM Tool CSV, and optionally populate a pre-checkout Mouser Cart
 
 ## CLI Usage
 
@@ -106,6 +107,9 @@ Set these environment variables in the MCP server's `env` configuration or CLI e
 | `SCHEMATIC_ANALYSIS_MODEL` | `SCHEMATIC_HARD_MODEL` (`claude-sonnet-5-5`) | Model used by `analyze_schematic` and by the first full-page tracing pass of `generate_netlist` (`analyze_schematic` can also be overridden per call via `model="claude-opus-5-5"`). |
 | `SCHEMATIC_MAX_HARD_CALLS` | `4` | Maximum hard-model calls per cross-check/netlist invocation; `0` disables escalation, maximum `20`. |
 | `SERVICE_MANUAL_DIR` | `.../Benchmark Audio Repair/Schematics` | Optional override for the shared Schematics storage directory. |
+| `MOUSER_API_KEY` | *(unset)* | Mouser API key for `mouser_search` and `mouser_order` (used for both Search and Cart unless split keys are set). |
+| `MOUSER_SEARCH_API_KEY` | *(falls back to `MOUSER_API_KEY`)* | Dedicated Mouser Search API key (if you manage Search and Order/Cart keys separately). |
+| `MOUSER_ORDER_API_KEY` | *(falls back to `MOUSER_CART_API_KEY` / `MOUSER_API_KEY`)* | Dedicated Mouser Order/Cart API key required for `mouser_order(..., action="cart")` and `action="get_cart"`. |
 
 Vision requests use your Anthropic account and incur API charges. Tests mock those requests and do not spend API credits. The hard-call cap does not limit base-model calls. Restart the MCP client after changing configuration.
 

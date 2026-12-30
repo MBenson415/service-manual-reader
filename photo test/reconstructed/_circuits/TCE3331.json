@@ -1,0 +1,3834 @@
+{
+  "id": "tce3331",
+  "name": "TCE3331",
+  "description": "Toy or game sound/voice board. The AS-516 16-pin DIP is the main sound/control IC. Two vertical COB voice modules supply sound data. Two small TO-92 transistors drive a speaker through the connected wires. Two slide switches on the solder side select modes or volume.",
+  "components": [
+    {
+      "designator": "J1",
+      "id": "J1",
+      "type": "connector",
+      "value": "3-pin 2.54mm header",
+      "description": "right-angle header",
+      "functionalBlock": "input_connector",
+      "position": [
+        -0.54,
+        0.86,
+        0.0
+      ],
+      "boardPosition": [
+        0.23,
+        0.07
+      ],
+      "gridCell": "A1",
+      "package": "right-angle header",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "cream housing, 3 pins; red/white/blue wires",
+      "sourcePhotos": [],
+      "confidence": "high",
+      "uncertainties": [],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "IC1",
+      "id": "IC1",
+      "type": "ic",
+      "value": "AS-516",
+      "description": "Package notch is on the left end. With the text reading upright, pin 1 is the bottom-left pin and pins count left to right along the bottom, then right to left along the top.",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.34,
+        0.16,
+        0.0
+      ],
+      "boardPosition": [
+        0.33,
+        0.42
+      ],
+      "gridCell": "B2",
+      "package": "DIP-16",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "AS-516",
+      "sourcePhotos": [],
+      "confidence": "high",
+      "uncertainties": [
+        "P",
+        "i",
+        "n",
+        " ",
+        "f",
+        "u",
+        "n",
+        "c",
+        "t",
+        "i",
+        "o",
+        "n",
+        "s",
+        " ",
+        "u",
+        "n",
+        "k",
+        "n",
+        "o",
+        "w",
+        "n",
+        ";",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "d",
+        "a",
+        "t",
+        "a",
+        "s",
+        "h",
+        "e",
+        "e",
+        "t",
+        " ",
+        "i",
+        "s",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "i",
+        "d",
+        "e",
+        "n",
+        "t",
+        "i",
+        "f",
+        "i",
+        "e",
+        "d",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "4",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "5",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "6",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "7",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "8",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "9",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "10",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "11",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "12",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "13",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "14",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "15",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "16",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "M1",
+      "id": "M1",
+      "type": "module",
+      "value": "voice/COB daughterboard (plain face visible)",
+      "description": "Pin count estimated from the solder pad strip on the bottom; the strip is about 10 pads.",
+      "functionalBlock": "voice_modules",
+      "position": [
+        -0.12,
+        -0.32,
+        0.0
+      ],
+      "boardPosition": [
+        0.44,
+        0.66
+      ],
+      "gridCell": "B3",
+      "package": "vertical daughterboard",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "brown strip with gold edge pads",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "E",
+        "x",
+        "a",
+        "c",
+        "t",
+        " ",
+        "p",
+        "i",
+        "n",
+        " ",
+        "c",
+        "o",
+        "u",
+        "n",
+        "t",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "p",
+        "i",
+        "n",
+        "o",
+        "u",
+        "t",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "u",
+        "n",
+        "c",
+        "e",
+        "r",
+        "t",
+        "a",
+        "i",
+        "n",
+        ";",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "C",
+        "O",
+        "B",
+        " ",
+        "c",
+        "h",
+        "i",
+        "p",
+        " ",
+        "f",
+        "a",
+        "c",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "h",
+        "i",
+        "d",
+        "d",
+        "e",
+        "n",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "4",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "5",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "6",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "7",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "8",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "9",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "10",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "M2",
+      "id": "M2",
+      "type": "module",
+      "value": "voice/COB daughterboard with black epoxy blob",
+      "description": "Pin count estimated from the solder pad strip on the bottom; the strip is about 10 pads.",
+      "functionalBlock": "voice_modules",
+      "position": [
+        -0.12,
+        -0.64,
+        0.0
+      ],
+      "boardPosition": [
+        0.44,
+        0.82
+      ],
+      "gridCell": "B4",
+      "package": "vertical daughterboard",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "gold-finger pattern, black COB epoxy",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "E",
+        "x",
+        "a",
+        "c",
+        "t",
+        " ",
+        "p",
+        "i",
+        "n",
+        " ",
+        "c",
+        "o",
+        "u",
+        "n",
+        "t",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "p",
+        "i",
+        "n",
+        "o",
+        "u",
+        "t",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "u",
+        "n",
+        "c",
+        "e",
+        "r",
+        "t",
+        "a",
+        "i",
+        "n",
+        ";",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "C",
+        "O",
+        "B",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        " ",
+        "n",
+        "u",
+        "m",
+        "b",
+        "e",
+        "r",
+        " ",
+        "i",
+        "s",
+        " ",
+        "u",
+        "n",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "4",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "5",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "6",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "7",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "8",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "9",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "10",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "Q1",
+      "id": "Q1",
+      "type": "transistor",
+      "value": "NPN_TO92",
+      "description": "TO-92",
+      "functionalBlock": "driver",
+      "position": [
+        -0.54,
+        -0.64,
+        0.0
+      ],
+      "boardPosition": [
+        0.23,
+        0.82
+      ],
+      "gridCell": "A4",
+      "package": "TO-92",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black TO-92, face unreadable",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "N",
+        "P",
+        "N",
+        "/",
+        "P",
+        "N",
+        "P",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        " ",
+        "n",
+        "u",
+        "m",
+        "b",
+        "e",
+        "r",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "Q2",
+      "id": "Q2",
+      "type": "transistor",
+      "value": "?",
+      "description": "TO-92",
+      "functionalBlock": "driver",
+      "position": [
+        -0.04,
+        -0.8,
+        0.0
+      ],
+      "boardPosition": [
+        0.48,
+        0.9
+      ],
+      "gridCell": "B4",
+      "package": "TO-92",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black TO-92, face unreadable",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "N",
+        "P",
+        "N",
+        "/",
+        "P",
+        "N",
+        "P",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        " ",
+        "n",
+        "u",
+        "m",
+        "b",
+        "e",
+        "r",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        ";",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        " ",
+        "i",
+        "s",
+        " ",
+        "b",
+        "e",
+        "n",
+        "t",
+        " ",
+        "o",
+        "v",
+        "e",
+        "r",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "b",
+        "o",
+        "a",
+        "r",
+        "d",
+        " ",
+        "e",
+        "d",
+        "g",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "D1",
+      "id": "D1",
+      "type": "diode",
+      "value": "1N4148",
+      "description": "axial",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.2,
+        0.34,
+        0.0
+      ],
+      "boardPosition": [
+        0.4,
+        0.33
+      ],
+      "gridCell": "B2",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "small red-brown glass axial body",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "C",
+        "a",
+        "t",
+        "h",
+        "o",
+        "d",
+        "e",
+        " ",
+        "b",
+        "a",
+        "n",
+        "d",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "t",
+        "y",
+        "p",
+        "e",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "u",
+        "n",
+        "c",
+        "l",
+        "e",
+        "a",
+        "r",
+        ";",
+        " ",
+        "i",
+        "t",
+        " ",
+        "i",
+        "s",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        "l",
+        "y",
+        " ",
+        "h",
+        "i",
+        "d",
+        "d",
+        "e",
+        "n",
+        " ",
+        "u",
+        "n",
+        "d",
+        "e",
+        "r",
+        " ",
+        "C",
+        "3",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "A",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "K",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R1",
+      "id": "R1",
+      "type": "resistor",
+      "value": "220k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.49,
+        0.62,
+        0.0
+      ],
+      "boardPosition": [
+        0.255,
+        0.19
+      ],
+      "gridCell": "B1",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "yel-?-?-gold",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R2",
+      "id": "R2",
+      "type": "resistor",
+      "value": "51k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.28,
+        0.54,
+        0.0
+      ],
+      "boardPosition": [
+        0.36,
+        0.23
+      ],
+      "gridCell": "B1",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "tan body, orange/yellow bands?",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R3",
+      "id": "R3",
+      "type": "resistor",
+      "value": "2.2k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.24,
+        0.46,
+        0.0
+      ],
+      "boardPosition": [
+        0.38,
+        0.27
+      ],
+      "gridCell": "B2",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "small, bands unclear",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R4",
+      "id": "R4",
+      "type": "resistor",
+      "value": "5.1k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.08,
+        0.4,
+        0.0
+      ],
+      "boardPosition": [
+        0.46,
+        0.3
+      ],
+      "gridCell": "B2",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "red, green?, orange? bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R5",
+      "id": "R5",
+      "type": "resistor",
+      "value": "33k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        0.0,
+        0.4,
+        0.0
+      ],
+      "boardPosition": [
+        0.5,
+        0.3
+      ],
+      "gridCell": "C2",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange-orange-?-gold?",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r5a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r5b"
+        }
+      ]
+    },
+    {
+      "designator": "R6",
+      "id": "R6",
+      "type": "resistor",
+      "value": "43k",
+      "description": "axial",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.48,
+        0.3,
+        0.0
+      ],
+      "boardPosition": [
+        0.74,
+        0.35
+      ],
+      "gridCell": "C2",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "yellow/orange bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r6a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r6b"
+        }
+      ]
+    },
+    {
+      "designator": "R7",
+      "id": "R7",
+      "type": "resistor",
+      "value": "1k",
+      "description": "axial",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.4,
+        0.02,
+        0.0
+      ],
+      "boardPosition": [
+        0.7,
+        0.49
+      ],
+      "gridCell": "C2",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "brn-blk-red? bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r7a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r7b"
+        }
+      ]
+    },
+    {
+      "designator": "R8",
+      "id": "R8",
+      "type": "resistor",
+      "value": "270k",
+      "description": "axial",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.5,
+        -0.04,
+        0.0
+      ],
+      "boardPosition": [
+        0.75,
+        0.52
+      ],
+      "gridCell": "D3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "red-?-violet-? bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r8a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r8b"
+        }
+      ]
+    },
+    {
+      "designator": "R9",
+      "id": "R9",
+      "type": "resistor",
+      "value": "47k",
+      "description": "axial",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.52,
+        -0.1,
+        0.0
+      ],
+      "boardPosition": [
+        0.76,
+        0.55
+      ],
+      "gridCell": "D3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange/yellow bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r9a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r9b"
+        }
+      ]
+    },
+    {
+      "designator": "R10",
+      "id": "R10",
+      "type": "resistor",
+      "value": "10k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.36,
+        -0.08,
+        0.0
+      ],
+      "boardPosition": [
+        0.32,
+        0.54
+      ],
+      "gridCell": "B3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "brn-blk-org? bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r10a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r10b"
+        }
+      ]
+    },
+    {
+      "designator": "R11",
+      "id": "R11",
+      "type": "resistor",
+      "value": "22k",
+      "description": "axial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.52,
+        -0.2,
+        0.0
+      ],
+      "boardPosition": [
+        0.24,
+        0.6
+      ],
+      "gridCell": "A3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange/red bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r11a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r11b"
+        }
+      ]
+    },
+    {
+      "designator": "R12",
+      "id": "R12",
+      "type": "resistor",
+      "value": "10k",
+      "description": "axial",
+      "functionalBlock": "driver",
+      "position": [
+        -0.04,
+        -0.42,
+        0.0
+      ],
+      "boardPosition": [
+        0.48,
+        0.71
+      ],
+      "gridCell": "B3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "bands unclear",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R13",
+      "id": "R13",
+      "type": "resistor",
+      "value": "10k",
+      "description": "axial",
+      "functionalBlock": "driver",
+      "position": [
+        0.08,
+        -0.38,
+        0.0
+      ],
+      "boardPosition": [
+        0.54,
+        0.69
+      ],
+      "gridCell": "C3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "bands unclear",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R14",
+      "id": "R14",
+      "type": "resistor",
+      "value": "1k",
+      "description": "axial",
+      "functionalBlock": "driver",
+      "position": [
+        0.16,
+        -0.48,
+        0.0
+      ],
+      "boardPosition": [
+        0.58,
+        0.74
+      ],
+      "gridCell": "C3",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "bands unclear",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R15",
+      "id": "R15",
+      "type": "resistor",
+      "value": "4.7k",
+      "description": "axial",
+      "functionalBlock": "driver",
+      "position": [
+        0.04,
+        -0.54,
+        0.0
+      ],
+      "boardPosition": [
+        0.52,
+        0.77
+      ],
+      "gridCell": "C4",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "bands unclear",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "R16",
+      "id": "R16",
+      "type": "resistor",
+      "value": "4.7k",
+      "description": "axial",
+      "functionalBlock": "driver",
+      "position": [
+        -0.16,
+        -0.56,
+        0.0
+      ],
+      "boardPosition": [
+        0.42,
+        0.78
+      ],
+      "gridCell": "B4",
+      "package": "axial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "yel-?-? bands",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "B",
+        "a",
+        "n",
+        "d",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "a",
+        "m",
+        "b",
+        "i",
+        "g",
+        "u",
+        "o",
+        "u",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_r16a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_r16b"
+        }
+      ]
+    },
+    {
+      "designator": "C1",
+      "id": "C1",
+      "type": "capacitor",
+      "value": "100n",
+      "description": "radial film",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.58,
+        0.48,
+        0.0
+      ],
+      "boardPosition": [
+        0.21,
+        0.26
+      ],
+      "gridCell": "A2",
+      "package": "radial film",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange polyester film, unreadable",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "v",
+        "i",
+        "s",
+        "i",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C2",
+      "id": "C2",
+      "type": "capacitor",
+      "value": "10n",
+      "description": "radial film",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.34,
+        0.46,
+        0.0
+      ],
+      "boardPosition": [
+        0.33,
+        0.27
+      ],
+      "gridCell": "B2",
+      "package": "radial film",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange film, 2A 103J-like",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "i",
+        "n",
+        "f",
+        "e",
+        "r",
+        "r",
+        "e",
+        "d",
+        " ",
+        "f",
+        "r",
+        "o",
+        "m",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "s",
+        "i",
+        "m",
+        "i",
+        "l",
+        "a",
+        "r",
+        " ",
+        "1",
+        "0",
+        "3",
+        " ",
+        "m",
+        "a",
+        "r",
+        "k",
+        "i",
+        "n",
+        "g",
+        "s",
+        " ",
+        "o",
+        "n",
+        " ",
+        "n",
+        "e",
+        "i",
+        "g",
+        "h",
+        "b",
+        "o",
+        "u",
+        "r",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C3",
+      "id": "C3",
+      "type": "capacitor",
+      "value": "10n",
+      "description": "radial film",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.2,
+        0.3,
+        0.0
+      ],
+      "boardPosition": [
+        0.4,
+        0.35
+      ],
+      "gridCell": "B2",
+      "package": "radial film",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange film, 2A 103J",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "M",
+        "a",
+        "r",
+        "k",
+        "i",
+        "n",
+        "g",
+        " ",
+        "i",
+        "s",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        "l",
+        "y",
+        " ",
+        "v",
+        "i",
+        "s",
+        "i",
+        "b",
+        "l",
+        "e",
+        " ",
+        "o",
+        "n",
+        "l",
+        "y",
+        " ",
+        "i",
+        "n",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "c",
+        "l",
+        "o",
+        "s",
+        "e",
+        "-",
+        "u",
+        "p",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C4",
+      "id": "C4",
+      "type": "capacitor",
+      "value": "100n",
+      "description": "radial film",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.76,
+        0.26,
+        -0.05
+      ],
+      "boardPosition": [
+        0.12,
+        0.37
+      ],
+      "gridCell": "A2",
+      "package": "radial film",
+      "side": "bottom",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange film, relocated",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "u",
+        "n",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        ".",
+        " ",
+        "T",
+        "h",
+        "e",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        " ",
+        "i",
+        "s",
+        " ",
+        "o",
+        "n",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "t",
+        "o",
+        "p",
+        " ",
+        "s",
+        "i",
+        "d",
+        "e",
+        " ",
+        "i",
+        "n",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "o",
+        "v",
+        "e",
+        "r",
+        "h",
+        "e",
+        "a",
+        "d",
+        " ",
+        "p",
+        "h",
+        "o",
+        "t",
+        "o",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "o",
+        "n",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "s",
+        "o",
+        "l",
+        "d",
+        "e",
+        "r",
+        " ",
+        "s",
+        "i",
+        "d",
+        "e",
+        " ",
+        "i",
+        "n",
+        " ",
+        "l",
+        "a",
+        "t",
+        "e",
+        "r",
+        " ",
+        "p",
+        "h",
+        "o",
+        "t",
+        "o",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C5",
+      "id": "C5",
+      "type": "capacitor",
+      "value": "0.01uF 100V",
+      "description": "radial film",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.2,
+        -0.1,
+        0.0
+      ],
+      "boardPosition": [
+        0.4,
+        0.55
+      ],
+      "gridCell": "B3",
+      "package": "radial film",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "92A 103J; 0.01uF 100V (orange film)",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_c5a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_c5b"
+        }
+      ]
+    },
+    {
+      "designator": "C6",
+      "id": "C6",
+      "type": "capacitor",
+      "value": "?",
+      "description": "radial disc",
+      "functionalBlock": "driver",
+      "position": [
+        -0.44,
+        -0.48,
+        0.0
+      ],
+      "boardPosition": [
+        0.28,
+        0.74
+      ],
+      "gridCell": "B3",
+      "package": "radial disc",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "orange-tan ceramic disc, unreadable",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "v",
+        "i",
+        "s",
+        "i",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C7",
+      "id": "C7",
+      "type": "capacitor_electrolytic",
+      "value": "220u",
+      "description": "radial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.32,
+        0.66,
+        0.0
+      ],
+      "boardPosition": [
+        0.34,
+        0.17
+      ],
+      "gridCell": "B1",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black can, '220uF 25V'-like; electrolytic, value not clearly legible",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "r",
+        "e",
+        "a",
+        "d",
+        " ",
+        "f",
+        "r",
+        "o",
+        "m",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "i",
+        "m",
+        "a",
+        "g",
+        "e",
+        " ",
+        "2",
+        " ",
+        "a",
+        "n",
+        "g",
+        "l",
+        "e",
+        ";",
+        " ",
+        "p",
+        "o",
+        "l",
+        "a",
+        "r",
+        "i",
+        "t",
+        "y",
+        " ",
+        "s",
+        "t",
+        "r",
+        "i",
+        "p",
+        "e",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "c",
+        "l",
+        "e",
+        "a",
+        "r",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C8",
+      "id": "C8",
+      "type": "capacitor_electrolytic",
+      "value": "100u",
+      "description": "radial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.56,
+        0.4,
+        0.0
+      ],
+      "boardPosition": [
+        0.22,
+        0.3
+      ],
+      "gridCell": "A2",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "navy can",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "u",
+        "n",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C9",
+      "id": "C9",
+      "type": "capacitor_electrolytic",
+      "value": "47u",
+      "description": "radial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.38,
+        0.34,
+        0.0
+      ],
+      "boardPosition": [
+        0.31,
+        0.33
+      ],
+      "gridCell": "B2",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black can, '50?' visible",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "u",
+        "n",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C10",
+      "id": "C10",
+      "type": "capacitor_electrolytic",
+      "value": "?",
+      "description": "radial",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        0.14,
+        0.4,
+        0.0
+      ],
+      "boardPosition": [
+        0.57,
+        0.3
+      ],
+      "gridCell": "C2",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black can",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "u",
+        "n",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C11",
+      "id": "C11",
+      "type": "capacitor_electrolytic",
+      "value": "47u",
+      "description": "radial",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.32,
+        -0.14,
+        0.0
+      ],
+      "boardPosition": [
+        0.66,
+        0.57
+      ],
+      "gridCell": "C3",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black can, +/-20%, 85C",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "v",
+        "o",
+        "l",
+        "t",
+        "a",
+        "g",
+        "e",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "l",
+        "e",
+        "g",
+        "i",
+        "b",
+        "l",
+        "e",
+        ";",
+        " ",
+        "i",
+        "t",
+        " ",
+        "m",
+        "a",
+        "y",
+        " ",
+        "b",
+        "e",
+        " ",
+        "a",
+        "b",
+        "o",
+        "u",
+        "t",
+        " ",
+        "2",
+        "2",
+        "0",
+        "u",
+        "F",
+        " ",
+        "1",
+        "0",
+        "V",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C12",
+      "id": "C12",
+      "type": "capacitor_electrolytic",
+      "value": "10u",
+      "description": "radial",
+      "functionalBlock": "driver",
+      "position": [
+        0.4,
+        -0.5,
+        0.0
+      ],
+      "boardPosition": [
+        0.7,
+        0.75
+      ],
+      "gridCell": "C4",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "black can, 85C",
+      "sourcePhotos": [],
+      "confidence": "low",
+      "uncertainties": [
+        "V",
+        "a",
+        "l",
+        "u",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "u",
+        "n",
+        "r",
+        "e",
+        "a",
+        "d",
+        "a",
+        "b",
+        "l",
+        "e",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "C13",
+      "id": "C13",
+      "type": "capacitor_electrolytic",
+      "value": "2.2u",
+      "description": "radial",
+      "functionalBlock": "driver",
+      "position": [
+        -0.66,
+        -0.54,
+        0.0
+      ],
+      "boardPosition": [
+        0.17,
+        0.77
+      ],
+      "gridCell": "A4",
+      "package": "radial",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "navy 'Tackcon' 50V; 2.2uF 50V (blue electrolytic)",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "T",
+        "h",
+        "e",
+        " ",
+        "u",
+        "F",
+        " ",
+        "f",
+        "i",
+        "g",
+        "u",
+        "r",
+        "e",
+        " ",
+        "i",
+        "s",
+        " ",
+        "p",
+        "a",
+        "r",
+        "t",
+        "l",
+        "y",
+        " ",
+        "o",
+        "b",
+        "s",
+        "c",
+        "u",
+        "r",
+        "e",
+        "d",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "",
+          "netID": "n_c13p"
+        },
+        {
+          "id": "-",
+          "label": "",
+          "netID": "n_c13n"
+        }
+      ]
+    },
+    {
+      "designator": "S1",
+      "id": "S1",
+      "type": "switch",
+      "value": "SPDT slide switch",
+      "description": "Mounted over the 5-hole silkscreen box on the right edge of the top. Orange wire attached.",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.52,
+        0.16,
+        -0.05
+      ],
+      "boardPosition": [
+        0.76,
+        0.42
+      ],
+      "gridCell": "D2",
+      "package": "slide, through-hole",
+      "side": "bottom",
+      "silkscreenPrinted": false,
+      "markingsObserved": "metal-body slide, solder side; solder-side slide switch, orange wire attached",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "E",
+        "x",
+        "a",
+        "c",
+        "t",
+        " ",
+        "p",
+        "o",
+        "l",
+        "e",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "t",
+        "h",
+        "r",
+        "o",
+        "w",
+        " ",
+        "c",
+        "o",
+        "u",
+        "n",
+        "t",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "p",
+        "i",
+        "n",
+        " ",
+        "a",
+        "s",
+        "s",
+        "i",
+        "g",
+        "n",
+        "m",
+        "e",
+        "n",
+        "t",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "u",
+        "n",
+        "c",
+        "o",
+        "n",
+        "f",
+        "i",
+        "r",
+        "m",
+        "e",
+        "d",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "4",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "5",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "S2",
+      "id": "S2",
+      "type": "switch",
+      "value": "SPDT slide switch",
+      "description": "Mounted over the lower 5-hole silkscreen box. Orange/white wires and the bodge wire are attached nearby.",
+      "functionalBlock": "mode_switches",
+      "position": [
+        0.54,
+        -0.26,
+        -0.05
+      ],
+      "boardPosition": [
+        0.77,
+        0.63
+      ],
+      "gridCell": "D3",
+      "package": "slide, through-hole",
+      "side": "bottom",
+      "silkscreenPrinted": false,
+      "markingsObserved": "metal-body slide, solder side; solder-side slide switch, orange/white wires attached",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "E",
+        "x",
+        "a",
+        "c",
+        "t",
+        " ",
+        "p",
+        "o",
+        "l",
+        "e",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "t",
+        "h",
+        "r",
+        "o",
+        "w",
+        " ",
+        "c",
+        "o",
+        "u",
+        "n",
+        "t",
+        " ",
+        "a",
+        "n",
+        "d",
+        " ",
+        "p",
+        "i",
+        "n",
+        " ",
+        "a",
+        "s",
+        "s",
+        "i",
+        "g",
+        "n",
+        "m",
+        "e",
+        "n",
+        "t",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "u",
+        "n",
+        "c",
+        "o",
+        "n",
+        "f",
+        "i",
+        "r",
+        "m",
+        "e",
+        "d",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_s2a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_s2b"
+        },
+        {
+          "id": "3",
+          "label": "",
+          "netID": "n_s2c"
+        },
+        {
+          "id": "4",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "5",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "JP1",
+      "id": "JP1",
+      "type": "jumper",
+      "value": "bare wire link",
+      "description": "axial wire",
+      "functionalBlock": "sound_ic",
+      "position": [
+        -0.08,
+        0.66,
+        0.0
+      ],
+      "boardPosition": [
+        0.46,
+        0.17
+      ],
+      "gridCell": "B1",
+      "package": "axial wire",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "tinned wire",
+      "sourcePhotos": [],
+      "confidence": "high",
+      "uncertainties": [],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": ""
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": ""
+        }
+      ]
+    },
+    {
+      "designator": "JP2",
+      "id": "JP2",
+      "type": "jumper",
+      "value": "bare wire link",
+      "description": "axial wire",
+      "functionalBlock": "sound_ic",
+      "position": [
+        0.1,
+        0.18,
+        0.0
+      ],
+      "boardPosition": [
+        0.55,
+        0.41
+      ],
+      "gridCell": "C2",
+      "package": "axial wire",
+      "side": "top",
+      "silkscreenPrinted": false,
+      "markingsObserved": "tinned wire",
+      "sourcePhotos": [],
+      "confidence": "high",
+      "uncertainties": [],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_jp2a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_jp2b"
+        }
+      ]
+    },
+    {
+      "designator": "W1",
+      "id": "W1",
+      "type": "jumper",
+      "value": "bodge wire (rework)",
+      "description": "wire",
+      "functionalBlock": "filtering_bias",
+      "position": [
+        -0.1,
+        0.0,
+        -0.05
+      ],
+      "boardPosition": [
+        0.45,
+        0.5
+      ],
+      "gridCell": "B3",
+      "package": "wire",
+      "side": "bottom",
+      "silkscreenPrinted": false,
+      "markingsObserved": "long bare wire on solder side",
+      "sourcePhotos": [],
+      "confidence": "medium",
+      "uncertainties": [
+        "E",
+        "x",
+        "a",
+        "c",
+        "t",
+        " ",
+        "e",
+        "n",
+        "d",
+        "p",
+        "o",
+        "i",
+        "n",
+        "t",
+        "s",
+        " ",
+        "a",
+        "r",
+        "e",
+        " ",
+        "n",
+        "o",
+        "t",
+        " ",
+        "t",
+        "r",
+        "a",
+        "c",
+        "e",
+        "d",
+        ";",
+        " ",
+        "i",
+        "t",
+        " ",
+        "r",
+        "u",
+        "n",
+        "s",
+        " ",
+        "f",
+        "r",
+        "o",
+        "m",
+        " ",
+        "a",
+        " ",
+        "p",
+        "a",
+        "d",
+        " ",
+        "n",
+        "e",
+        "a",
+        "r",
+        " ",
+        "S",
+        "2",
+        " ",
+        "t",
+        "o",
+        " ",
+        "t",
+        "h",
+        "e",
+        " ",
+        "l",
+        "o",
+        "w",
+        "e",
+        "r",
+        "-",
+        "l",
+        "e",
+        "f",
+        "t",
+        " ",
+        "p",
+        "a",
+        "d",
+        "s",
+        "."
+      ],
+      "pins": [
+        {
+          "id": "1",
+          "label": "",
+          "netID": "n_w1a"
+        },
+        {
+          "id": "2",
+          "label": "",
+          "netID": "n_w1b"
+        }
+      ]
+    }
+  ],
+  "functionalBlocks": [
+    {
+      "id": "input_connector",
+      "name": "Input Connector",
+      "description": "3-pin header bringing in power or signal.",
+      "color": "red",
+      "componentIDs": [
+        "J1"
+      ]
+    },
+    {
+      "id": "sound_ic",
+      "name": "Sound/Control IC",
+      "description": "AS-516 DIP-16 with timing and decoupling passives and wire jumpers.",
+      "color": "blue",
+      "componentIDs": [
+        "IC1",
+        "C1",
+        "C2",
+        "C3",
+        "C5",
+        "D1",
+        "JP1",
+        "JP2"
+      ]
+    },
+    {
+      "id": "voice_modules",
+      "name": "Voice Modules",
+      "description": "Two vertical COB voice daughterboards.",
+      "color": "purple",
+      "componentIDs": [
+        "M1",
+        "M2"
+      ]
+    },
+    {
+      "id": "driver",
+      "name": "Audio Driver",
+      "description": "TO-92 transistors with bias resistors and coupling capacitors driving the speaker.",
+      "color": "orange",
+      "componentIDs": [
+        "Q1",
+        "Q2",
+        "R12",
+        "R13",
+        "R14",
+        "R15",
+        "R16",
+        "C6",
+        "C13",
+        "C12"
+      ]
+    },
+    {
+      "id": "mode_switches",
+      "name": "Mode Switches",
+      "description": "Two solder-side slide switches with their resistor networks.",
+      "color": "green",
+      "componentIDs": [
+        "S1",
+        "S2",
+        "R6",
+        "R7",
+        "R8",
+        "R9",
+        "C11"
+      ]
+    },
+    {
+      "id": "filtering_bias",
+      "name": "Filtering/Bias",
+      "description": "Electrolytics and resistors for decoupling and signal conditioning.",
+      "color": "teal",
+      "componentIDs": [
+        "C7",
+        "C8",
+        "C9",
+        "C10",
+        "C4",
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+        "R10",
+        "R11",
+        "W1"
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "id": "n_c13n",
+      "connectedPins": [
+        {
+          "componentID": "C13",
+          "pinID": "-"
+        }
+      ]
+    },
+    {
+      "id": "n_c13p",
+      "connectedPins": [
+        {
+          "componentID": "C13",
+          "pinID": "+"
+        }
+      ]
+    },
+    {
+      "id": "n_c5a",
+      "connectedPins": [
+        {
+          "componentID": "C5",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_c5b",
+      "connectedPins": [
+        {
+          "componentID": "C5",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_jp2a",
+      "connectedPins": [
+        {
+          "componentID": "JP2",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_jp2b",
+      "connectedPins": [
+        {
+          "componentID": "JP2",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r10a",
+      "connectedPins": [
+        {
+          "componentID": "R10",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r10b",
+      "connectedPins": [
+        {
+          "componentID": "R10",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r11a",
+      "connectedPins": [
+        {
+          "componentID": "R11",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r11b",
+      "connectedPins": [
+        {
+          "componentID": "R11",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r16a",
+      "connectedPins": [
+        {
+          "componentID": "R16",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r16b",
+      "connectedPins": [
+        {
+          "componentID": "R16",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r5a",
+      "connectedPins": [
+        {
+          "componentID": "R5",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r5b",
+      "connectedPins": [
+        {
+          "componentID": "R5",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r6a",
+      "connectedPins": [
+        {
+          "componentID": "R6",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r6b",
+      "connectedPins": [
+        {
+          "componentID": "R6",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r7a",
+      "connectedPins": [
+        {
+          "componentID": "R7",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r7b",
+      "connectedPins": [
+        {
+          "componentID": "R7",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r8a",
+      "connectedPins": [
+        {
+          "componentID": "R8",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r8b",
+      "connectedPins": [
+        {
+          "componentID": "R8",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_r9a",
+      "connectedPins": [
+        {
+          "componentID": "R9",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_r9b",
+      "connectedPins": [
+        {
+          "componentID": "R9",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_s2a",
+      "connectedPins": [
+        {
+          "componentID": "S2",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_s2b",
+      "connectedPins": [
+        {
+          "componentID": "S2",
+          "pinID": "2"
+        }
+      ]
+    },
+    {
+      "id": "n_s2c",
+      "connectedPins": [
+        {
+          "componentID": "S2",
+          "pinID": "3"
+        }
+      ]
+    },
+    {
+      "id": "n_w1a",
+      "connectedPins": [
+        {
+          "componentID": "W1",
+          "pinID": "1"
+        }
+      ]
+    },
+    {
+      "id": "n_w1b",
+      "connectedPins": [
+        {
+          "componentID": "W1",
+          "pinID": "2"
+        }
+      ]
+    }
+  ],
+  "photoReconstruction": {
+    "version": 1,
+    "updatedAt": "2026-12-22T18:23:27.139420-06:00",
+    "model": "claude-sonnet-5-5",
+    "flipAxis": "vertical",
+    "bottomRotationCW": 0,
+    "layerEstimate": "single-sided",
+    "multiLayerWarning": "",
+    "photos": [
+      {
+        "file": "top1_overhead.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/top1_overhead.jpg",
+        "side": "top",
+        "size": [
+          1512,
+          2016
+        ],
+        "sha256": "0c2ac2c43ece6327ffd2b8d21e07cadec4a07fe72d465a797e3d3be5123f85ee"
+      },
+      {
+        "file": "top2_recapped.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/top2_recapped.jpg",
+        "side": "top",
+        "size": [
+          1512,
+          2016
+        ],
+        "sha256": "92a72d03385847188d275f8d82a40463d0faffb0ba8ee9c3298b87f06824d791"
+      },
+      {
+        "file": "top3_angled.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/top3_angled.jpg",
+        "side": "top",
+        "size": [
+          1512,
+          2016
+        ],
+        "sha256": "0297940182f90b2e9d5c1e76de9f8ac301f640c5be71accb7c1de04be76b36a1"
+      },
+      {
+        "file": "top4_closeup.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/top4_closeup.jpg",
+        "side": "top",
+        "size": [
+          1512,
+          2016
+        ],
+        "sha256": "baa8a8d08c4e0cee96b4d54d36191b8bfacf27d33f28f28bb1534c87a63686e7"
+      },
+      {
+        "file": "bottom1_dec17.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/bottom1_dec17.jpg",
+        "side": "bottom",
+        "size": [
+          1512,
+          2016
+        ],
+        "sha256": "12ad8e348dd48eec4c2b82e37689f00799615a5075b1edea444115eef1a43322"
+      },
+      {
+        "file": "bottom2_latest.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/bottom2_latest.jpg",
+        "side": "bottom",
+        "size": [
+          1512,
+          2016
+        ],
+        "sha256": "a05462208bd9d229edffb1a79432f5ce9003d29905c1f88725088274e22a39c9"
+      },
+      {
+        "file": "bottom3_voiceboards.jpg",
+        "path": "/System/Volumes/Data/Code/service-manual-reader/photo test/bottom3_voiceboards.jpg",
+        "side": "bottom",
+        "size": [
+          2016,
+          1512
+        ],
+        "sha256": "d4cdb409d81557d19b270fe47a930cc556d8a92cff939820fe40773efd637b9a"
+      }
+    ],
+    "alignmentLandmarks": [
+      "J1 3-pin header is top-left on the top photo and its 3 pads are bottom-left on the raw bottom, so left and right stay and top and bottom swap",
+      "The TCE3331 label is bottom-left on top and top-left on the raw bottom, and reads normally in the raw bottom photo",
+      "The chamfered corner is upper-right on top and lower-right on the raw bottom",
+      "The mounting hole near the chamfer (0.69,0.22) matches the raw bottom hole at about (0.66,0.77), which becomes (0.66,0.23) after the vertical flip",
+      "The two slide switches are on the right edge of the raw bottom and sit over the two 5-pad silkscreen boxes on the right of the top",
+      "The AS-516 DIP footprint matches the two 8-pad rows at the left-center of the raw bottom",
+      "The two daughter-module pad strips are at the upper-left of the raw bottom and match the module positions at the lower-center of the top photo"
+    ],
+    "traceNotes": [
+      "BUS1: the wide corroded copper bus (solder side, about B2-C2, y≈0.46) runs left to right into S1 and has a vertical stub down to the IC1 bottom-row pad at x≈0.41, which is pin 8. This is the only high-confidence net, so S1.1 and IC1.8 are tied to BUS1.",
+      "IC1 footprint: in the aligned bottom view, the lower pad row at B2 (y≈0.50) is pins 1-8 left to right, and the upper row (y≈0.42) is pins 9-16 right to left. Pin 16 is the top-left pad, assumed VCC. The VCC identification is unconfirmed.",
+      "J1: pad 1 and pad 2 run down and right along the top edge. The y≈0.11 track leads to the isolated pad at about B1 (0.41,0.13), which is the likely C7 or R-network node. I labelled that nJ1_2. J1.3 is assumed ground and is unconfirmed.",
+      "M1 and M2 are the two vertical 10-pad strips at B3 and B4. Their pads are partly hidden or bridged by flux and rework solder. Their pin-to-net assignments are speculative.",
+      "Image 4 shows a rework wire running from the top-left of the board down to the S1 pad area. A second bodge solder line runs in B3 between two pads at y≈0.60. I mapped it only as W1 and it is unverified.",
+      "Many component nets are tied by layout proximity only, not by a followed track. Every such pin is marked ?, and the lead-to-lead nets are unverified.",
+      "Left-edge solder-side metal at A2 (bent jumper wire) is probably a component lead or JP1/C4 lead, not a track."
+    ],
+    "continuityChecks": [
+      {
+        "from": "IC1 pin 8",
+        "to": "S1 pin 1",
+        "reason": "Confirm the wide bus is a common GND/supply rail"
+      },
+      {
+        "from": "IC1 pin 16",
+        "to": "J1 pin 1",
+        "reason": "Identify the VCC pin and J1 pin function"
+      },
+      {
+        "from": "J1 pin 3",
+        "to": "BUS1",
+        "reason": "Confirm J1 ground"
+      },
+      {
+        "from": "J1 pin 2",
+        "to": "C7 +",
+        "reason": "Confirm the isolated pad at B1"
+      },
+      {
+        "from": "M1 pin 10",
+        "to": "BUS1",
+        "reason": "Module pads covered in flux and solder"
+      },
+      {
+        "from": "M2 pin 1",
+        "to": "Q1 collector",
+        "reason": "Pad near epoxy blob is obscured"
+      },
+      {
+        "from": "W1 end A",
+        "to": "W1 end B",
+        "reason": "Bodge wire endpoints are hidden under solder; record the pads they land on"
+      },
+      {
+        "from": "S2 pin 1",
+        "to": "orange wire pad",
+        "reason": "Pins are hidden under the switch can"
+      },
+      {
+        "from": "JP1 end 1",
+        "to": "JP1 end 2",
+        "reason": "Confirm which solder pads the bare link bridges"
+      },
+      {
+        "from": "JP2 end 1",
+        "to": "R6 pin 1",
+        "reason": "Confirm JP2 pad assignment at C2"
+      },
+      {
+        "from": "J1 left pad to left-edge trace: confirm it is GND and where it ends",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "J1 middle pad to the pad near JP1: confirm the trace and the net name",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "J1 right pad: trace is not clear, check with a meter",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "JP1 pad to R4 and R5 area: pad assignments uncertain",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "C7, C8 and C9 negative leads to the GND bus: confirm",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "IC1 pin-to-pad mapping along the solder pad rows: many pins are bridged by solder, check with a meter",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "W1 end points: confirm which pads it ties",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R3 bands: read after lifting C2 or using a meter",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "M1 and M2 pad rows are heavily bridged with solder; check each pin with a meter",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "C13 leads are hidden under the capacitor body; confirm which lead goes to the left-edge pad cluster",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "C6 leads go to two holes next to the M1/M2 strips; trace their pads in A3/B3 of the crop",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R10 and R11 share the white silkscreen jumper outline (A3 on the top); confirm whether the R11 lead is bridged to R10 or its own pad",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "Q1 and Q2 pin order is unconfirmed; the pads are under the transistor bodies",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "W1 far end: follow the white wire beyond the crop to find its second pad; the near end is the bottom pad around B3/C3 of the crop",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "No global nets (GND, VCC, BUS1) have been confirmed in this quadrant; confirm which long green traces are the supply and ground rails",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "C11 and C12 negative leads: check continuity to the ground pour/trace at the lower right (B4/C4). Net assumed to be GND.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "S2 common pin: confirm which of its three solder pads goes to the orange wire, and whether any pad joins the 5-pin header row in D3.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R7, R8, R9: confirm which ends join the 5-pin header box in D3 and which go to the nets of C11 and R10/R11. No net is confirmed yet.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R12-R15 and Q2: the pads at the bottom (B3/C4) are mostly hidden by wires and solder blobs. Q2 pin order is unverified, and the C/B/E assignment depends on the unread part marking.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "Check whether any of the nets n_r10a/n_r10b, n_r11a/n_r11b, n_r16a/n_r16b, n_c5a/n_c5b, n_c13p/n_c13n or n_w1a/n_w1b reach this quadrant. None is visibly joined in the crops.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R6 left pad (about 1050,715 in the bottom crop) joins a copper trace running left and down. Its far end is not in this quadrant.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R6 right pad (about 1245,715) joins a trace running up and left that parallels the board-edge track. Its far end is not in this quadrant.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "S1 left pin (about 1050,860) joins the wide copper trace running left at y~870. Net name still to be assigned from the neighbouring quadrant.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "S1 other two pins are hidden under the switch body, so n_s1b and n_s1c keep the ? suffix.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "C10 pads (about 880,630 and 915,675) appear to join traces heading left. Polarity is unconfirmed, so check the stripe on the can.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "JP2 bottom pads are not clearly visible at the crop edge. Confirm the nets at both ends.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R5 pad nets are not in this quadrant's bottom crop. Check the central quadrant.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "R7 and R8 pads are at the crop bottom edge. Their nets need the lower-right quadrant to be confirmed.",
+        "to": "",
+        "reason": "Verify continuity"
+      },
+      {
+        "from": "Component values to measure (30)",
+        "to": "C1, C10, C11, C12, C2, C3, C4, C6, C7, C8, C9, D1, Q1, Q2, R1, R10, R11, R12, R13, R14, R15, R16, R2, R3, R4, R5, R6, R7, R8, R9",
+        "reason": "Markings or color bands were obscured/ambiguous — confirm with DMM or closer macro shot"
+      },
+      {
+        "from": "Unverified copper traces (27)",
+        "to": "C1, C10, C11, C12, C2, C3, C4, C7, C8, C9, D1, IC1, J1, JP1, M1, M2, Q1, Q2, R1, R12, R13, R14, R15, R2, R3, R4, S1",
+        "reason": "One or more pins remained uncertain (?) — beep continuity to neighboring pads/rails"
+      }
+    ],
+    "sanityWarnings": [],
+    "unresolvedEntries": [
+      "J1 GND VIN? n2? HDR3",
+      "IC1 n7? n8? n9? n10? n11? n12? n13? n14? n15? n16? n17? n18? n19? n20? n21? n22? AS-516",
+      "X_M1 n_i1? n_i2? n_i3? n_i4? n_i5? n_m1_6? n_m1_7? n_m1_8? n_m1_9? BUS1? MODULE10",
+      "X_M2 n_q1c? n_i5? n_i6? n_i7? n_m2_5? n_m2_6? n_m2_7? n_m2_8? n_q2c? BUS1? MODULE10",
+      "Q1 n_q1c? n_q1b? n_q1e? NPN_TO92",
+      "Q2 n_q2c? n_q2b? n_q2e? NPN",
+      "D1 n11? n15? 1N4148",
+      "R1 n2? n17? 220k",
+      "R2 n4? n18? 51k",
+      "R3 n10? n19? 2.2k",
+      "R4 n16? n20? 5.1k",
+      "R12 n_r12a? n_r12b? 10k",
+      "R13 n_r13a? n_r13b? 10k",
+      "R14 n_r14a? n_r14b? 1k",
+      "R15 n_r15a? n_r15b? 4.7k",
+      "C1 n7? n8? 100n",
+      "C2 n9? n10? 10n",
+      "C3 n11? n12? 10n",
+      "C4 n13? n14? 100n",
+      "C6 n_c6a n_c6b 10n?",
+      "C7 n4? GND 220u",
+      "C8 n5? GND 100u",
+      "C9 n6? GND 47u",
+      "C10 n_r6b? BUS1? UNK",
+      "C11 n_c11p? GND? 47u",
+      "C12 n_c12p? GND? 10u",
+      "S1 n_s1a n_s1b? n_s1c? SPDT",
+      "JP1 n2? n16? 0"
+    ]
+  }
+}

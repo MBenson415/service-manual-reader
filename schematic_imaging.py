@@ -709,3 +709,37 @@ def create_alignment_comparison(
     out.paste(left, (0, 0))
     out.paste(right, (left.width + gap, 0))
     return out
+
+
+def create_quadrant_comparison(
+    top_crop: Image.Image,
+    bottom_crop: Image.Image | None,
+    *,
+    label: str = "",
+    max_height: int = 1000,
+) -> Image.Image:
+    """Create a high-res side-by-side sub-gridded comparison for a matched PCB quadrant pair."""
+    top_rgb = top_crop.convert("RGB")
+    if bottom_crop is None:
+        return add_coordinate_grid(top_rgb, cols=3, rows=3, header="TOP QUADRANT ({})".format(label or "crop"))
+
+    bot_rgb = bottom_crop.convert("RGB")
+    target_h = min(max_height, max(top_rgb.height, bot_rgb.height))
+    if top_rgb.height != target_h:
+        top_rgb = top_rgb.resize(
+            (max(1, int(round(top_rgb.width * target_h / top_rgb.height))), target_h),
+            Image.Resampling.LANCZOS,
+        )
+    if bot_rgb.height != target_h:
+        bot_rgb = bot_rgb.resize(
+            (max(1, int(round(bot_rgb.width * target_h / bot_rgb.height))), target_h),
+            Image.Resampling.LANCZOS,
+        )
+
+    left = add_coordinate_grid(top_rgb, cols=3, rows=3, header="TOP ({})".format(label or "quad"))
+    right = add_coordinate_grid(bot_rgb, cols=3, rows=3, header="ALIGNED BOTTOM COPPER ({})".format(label or "quad"))
+    gap = 10
+    out = Image.new("RGB", (left.width + gap + right.width, max(left.height, right.height)), (15, 23, 42))
+    out.paste(left, (0, 0))
+    out.paste(right, (left.width + gap, 0))
+    return out

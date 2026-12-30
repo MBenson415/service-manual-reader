@@ -83,10 +83,12 @@ def _normalize_comp_type(comp_type: str, designator: str, pin_count: int) -> str
     if t in {
         "resistor", "potentiometer", "capacitor", "capacitor_electrolytic",
         "inductor", "diode", "zener", "led", "transistor_npn", "transistor_pnp",
-        "transistor", "mosfet", "ic", "connector", "fuse", "switch", "relay",
+        "transistor", "mosfet", "ic", "module", "connector", "fuse", "switch", "relay",
         "transformer", "crystal", "jumper", "test_point",
     }:
         return t
+    if "module" in t or "daughter" in t or "cob" in t:
+        return "module"
     prefix_m = re.match(r"^[A-Z]+", (designator or "").upper())
     prefix = prefix_m.group() if prefix_m else ""
     if prefix == "R":
@@ -239,14 +241,16 @@ def _merge_display_components(
 def _cell_size(comp: dict) -> tuple[int, int]:
     ctype = comp["type"]
     n_pins = max(len(comp["pins"]), 2)
-    if ctype in {"ic", "connector", "relay", "transformer"} or n_pins > 3:
+    max_net_len = max((min(14, len(p.get("netID", ""))) for p in comp["pins"]), default=4)
+    extra_w = max(0, (max_net_len - 8) * 10)
+    if ctype in {"ic", "module", "connector", "relay", "transformer"} or n_pins > 3:
         side_pins = max(2, math.ceil(n_pins / 2)) if ctype != "connector" else n_pins
         h = max(168, 76 + side_pins * 26)
-        w = 340 if ctype != "connector" else 280
+        w = (376 if ctype != "connector" else 300) + extra_w
         return w, h
     if ctype in {"transistor", "transistor_npn", "transistor_pnp", "mosfet", "potentiometer"}:
-        return 270, 156
-    return 260, 136
+        return 290 + extra_w, 156
+    return 280 + extra_w, 136
 
 
 def _draw_pin_termination(
@@ -354,8 +358,8 @@ def _draw_pin_termination(
         return ex, ey
 
     # Signal, uncertain, or compact inline power/GND net flag pill
-    label = net_name[:16]
-    pill_w = max(30, len(label) * 6.6 + 12)
+    label = net_name[:14] if len(net_name) <= 14 else net_name[:13] + "…"
+    pill_w = max(30, len(label) * 6.5 + 12)
     pill_h = 16
     if direction == "left":
         bx = ex - pill_w
@@ -433,12 +437,12 @@ def _draw_component_symbol(
         )
         endpoints[pin["id"]] = (ex, ey, direction)
 
-    # --- Multi-pin IC / Relay / Transformer ---
-    if ctype in {"ic", "relay", "transformer"} or (ctype != "connector" and len(pins) > 3):
+    # --- Multi-pin IC / Module / Relay / Transformer ---
+    if ctype in {"ic", "module", "relay", "transformer"} or (ctype != "connector" and len(pins) > 3):
         n_pins = max(len(pins), 4)
         left_n = math.ceil(n_pins / 2)
         right_n = n_pins - left_n
-        box_w = 116
+        box_w = 136
         row_step = 24
         box_h = max(72, max(left_n, right_n) * row_step + 24)
         x0 = cx - box_w / 2
@@ -459,9 +463,10 @@ def _draw_component_symbol(
             'font-size="12" font-weight="700" fill="#0F172A">{}</text>'.format(cx, cy - 4, _esc(desig))
         )
         if val:
+            short_val = val[:15] if len(val) <= 15 else val[:14] + "…"
             parts.append(
                 '<text x="{:.1f}" y="{:.1f}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" '
-                'font-size="10.5" fill="{}">{}</text>'.format(cx, cy + 12, val_color, _esc(val[:18]))
+                'font-size="10" fill="{}">{}</text>'.format(cx, cy + 12, val_color, _esc(short_val))
             )
 
         for i in range(left_n):
